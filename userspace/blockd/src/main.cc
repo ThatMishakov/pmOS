@@ -206,9 +206,9 @@ size_t prepare_unused_disk_index()
     return disks.size() - 1;
 }
 
+static auto page_size = getpagesize();
 size_t align_to_page(size_t size)
 {
-    auto page_size = PAGE_SIZE; // TODO: don't hardcode this
     return (size + page_size - 1) & ~(page_size - 1);
 }
 

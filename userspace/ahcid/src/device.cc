@@ -17,9 +17,11 @@
 
 extern pmos::Port cmd_port;
 
+auto page_size = getpagesize();
+
 pmos::async::detached_task handle_device(AHCIPort &parent)
 {
-    constexpr size_t dma_size = PAGE_SIZE > 4096 ? PAGE_SIZE : 4096;
+    size_t dma_size = page_size > 4096 ? page_size : 4096;
     auto req = create_normal_region(0, nullptr, dma_size, PROT_READ | PROT_WRITE | CREATE_FLAG_DMA);
     auto guard_ = pmos::utility::make_scope_guard([&] { munmap(req.virt_addr, dma_size); });
     auto phys_addr = get_page_phys_address(0, req.virt_addr, 0);

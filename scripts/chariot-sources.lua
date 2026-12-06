@@ -142,7 +142,7 @@ return {
             Local("mlibc"),
             dependencies = { "meson", "git", "ca-certificates" },
             prepare = [[
-meson subprojects download freestnd-c-hdrs freestnd-cxx-hdrs
+meson subprojects download freestanding-c-hdrs freestanding-cxx-hdrs freestanding-lgrt
             ]],
         }
     end,

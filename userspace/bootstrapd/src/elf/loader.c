@@ -19,7 +19,12 @@
 
 extern pmos_right_t posix_server_right;
 
-static const uint64_t page_mask = PAGE_SIZE - 1;
+static uint64_t page_mask;
+
+[[gnu::constructor]]
+void init_page_mask() {
+    page_mask = getpagesize() - 1;
+}
 
 #define ELF_ENDIANNESS 1
 #ifdef __x86_64__
@@ -156,7 +161,7 @@ result_t clone_right_to(uint64_t task_group_id, pmos_right_t *right, uint64_t *o
 
 result_t pass_filesystem(struct AuxVecBuilder *builder, uint64_t page_table_id, uint64_t task_group_id)
 {
-    uint64_t size = PAGE_SIZE;
+    uint64_t size = getpagesize();
     void *page = NULL;
     auto s_res = create_normal_region(TASK_ID_SELF, NULL, size, PROT_READ | PROT_WRITE);
     if (s_res.result)

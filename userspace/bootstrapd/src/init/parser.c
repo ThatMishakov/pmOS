@@ -1476,8 +1476,10 @@ struct module_descriptor_list {
 
 void parse_services(struct module_descriptor_list *d)
 {
+    auto page_size = getpagesize();
+
     size_t size = d->size;
-    size_t size_page = (size + PAGE_SIZE - 1) & ~((size_t)PAGE_SIZE - 1);
+    size_t size_page = (size + page_size - 1) & ~((size_t)page_size - 1);
     map_mem_object_param_t p = {
         .page_table_id = PAGE_TABLE_SELF,
         .object_right = d->object_id,
