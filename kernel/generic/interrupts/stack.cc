@@ -34,3 +34,15 @@ Kernel_Stack_Pointer::Kernel_Stack_Pointer()
 
     stack = vaddr;
 }
+
+Kernel_Stack_Pointer::~Kernel_Stack_Pointer()
+{
+    if (stack) {
+        auto actual_start = (void *)((char *)stack + guard_size());
+        {
+            TLBShootdownContext ctx = TLBShootdownContext::create_kernel();
+            unmap_kernel_pages(ctx, actual_start, stack_size(), true);
+        }
+        vmm::kernel_space_allocator.virtmem_free(stack, total_size() / PAGE_SIZE);
+    }
+}
