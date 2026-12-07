@@ -11,6 +11,7 @@
 #include <memory>
 #include <pmos/helpers.hh>
 #include <pmos/pmbus_helper.hh>
+#include <cstring>
 
 extern pmos::PortDispatcher dispatcher;
 extern pmos::PMBUSHelper pmbus_helper;

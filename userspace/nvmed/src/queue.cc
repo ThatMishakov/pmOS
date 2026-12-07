@@ -3,6 +3,7 @@
 #include <memory>
 #include <optional>
 #include <cassert>
+#include <cstring>
 
 void NVMeSubmissionQueue::wake_waiters()
 {

@@ -7,6 +7,7 @@
 #include <pmos/system.h>
 #include <sys/mman.h>
 #include <sched.h>
+#include <stdexcept>
 
 constexpr unsigned UARTDR = 0x00/sizeof(uint32_t);
 constexpr unsigned UARTFR = 0x18/sizeof(uint32_t);

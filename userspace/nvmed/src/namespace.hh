@@ -1,5 +1,6 @@
 #pragma once
 #include <pmos/async/coroutines.hh>
+#include <cstdint>
 
 struct NVMeNamespace {
     uint64_t size;
