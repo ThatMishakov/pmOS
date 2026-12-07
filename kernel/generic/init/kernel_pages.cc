@@ -12,15 +12,7 @@ using namespace kernel::log;
 using namespace kernel::pmm;
 using namespace kernel::vmm;
 
-extern void *_kernel_start;
-
-extern void *__ehdr_start;
-
-extern void *__eh_frame_start;
-extern void *__eh_frame_end;
-extern void *_gcc_except_table_start;
-extern void *_gcc_except_table_end;
-extern u8 _kernel_end;
+extern char __ehdr_start;
 
 #ifdef __i386__
 #include <paging/x86_paging.hh>

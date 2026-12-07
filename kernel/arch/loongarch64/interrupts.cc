@@ -8,6 +8,7 @@
 #include <sched/sched.hh>
 #include <types.hh>
 #include "iocsr.hh"
+#include <signal.h>
 
 using namespace kernel;
 using namespace kernel::log;
@@ -225,7 +226,7 @@ void page_fault(u32 error)
         break;
     case EXCEPTION_PIS:
     case EXCEPTION_PME:
-        access_type = access_type = Generic_Mem_Region::Writeable;
+        access_type = Generic_Mem_Region::Writeable;
         break;
     case EXCEPTION_PIL:
     case EXCEPTION_PNR:
