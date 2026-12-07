@@ -169,4 +169,14 @@ kresult_t map_kernel_pages(phys_addr_t phys_addr, void *virt_addr, size_t size, 
     return -ENOSYS;
 }
 
+bool arch_tlb_dont_ipi()
+{
+    // There is no SMP support for m68k
+    return true;
+}
+
+void arch_tlb_finalize(bool)
+{
+}
+
 } // namespace kernel::paging
