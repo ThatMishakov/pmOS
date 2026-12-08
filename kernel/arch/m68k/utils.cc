@@ -32,3 +32,6 @@ void printc(int)
 extern "C" void print_stack_trace()
 {
 }
+
+void dma_flush(void *, size_t)
+{}

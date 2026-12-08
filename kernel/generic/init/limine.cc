@@ -126,26 +126,6 @@ static Temp_Mapper *temp_temp_mapper = nullptr;
 
 u64 hhdm_offset = 0;
 
-extern void *_kernel_start;
-
-extern void *_text_start;
-extern void *_text_end;
-
-extern void *_rodata_start;
-extern void *_rodata_end;
-
-extern void *_data_start;
-extern void *_data_end;
-
-extern void *_bss_start;
-extern void *_bss_end;
-
-extern void *__eh_frame_start;
-extern void *__eh_frame_end;
-extern void *_gcc_except_table_start;
-extern void *_gcc_except_table_end;
-extern u8 _kernel_end;
-
 ptable_top_ptr_t kernel_ptable_top = 0;
 
 static pmos::containers::vector<limine_memmap_entry> *limine_memory_regions = nullptr;
@@ -284,9 +264,9 @@ void construct_paging()
     #endif
 
     const size_t PAGE_MASK = PAGE_SIZE - 1;
-    void *kernel_start     = (void *)(((size_t)&_kernel_start + PAGE_MASK) & ~PAGE_MASK);
+    void *kernel_start     = (void *)(((size_t)_kernel_start + PAGE_MASK) & ~PAGE_MASK);
     const size_t kernel_size =
-        ((char *)&_kernel_end - (char *)kernel_start + PAGE_SIZE - 1) & ~PAGE_MASK;
+        ((char *)_kernel_end - (char *)kernel_start + PAGE_SIZE - 1) & ~PAGE_MASK;
     reserved_entries[reserved_count++] = {kernel_start, kernel_size};
     vmm::virtmem_init((void *)heap_space_start, heap_addr_size, reserved_entries, reserved_count);
 
@@ -687,7 +667,7 @@ void limine_main()
     early_detect_cpu_features();
 
     serial_logger.printf("Hello from pmOS kernel! Booted by limine protocol...\n");
-    serial_logger.printf("Kernel start: 0x%lh\n", &_kernel_start);
+    serial_logger.printf("Kernel start: 0x%lh\n", _kernel_start);
 
     #ifdef __riscv
     if (hartid_request.response)
@@ -713,7 +693,7 @@ void limine_main()
     if (!idle_page_table)
         panic("Could not create idle page table");
 
-    #if defined(__x86_64__) || defined(__aarch64__)
+    #if defined(__x86_64__) || defined(__aarch64__) || defined(__m68k__)
     init_scheduling_on_bsp();
     #else
     init_scheduling(bsp_cpu_id);

@@ -86,9 +86,6 @@ void map_kernel(ultra_boot_context *ctx)
     #endif
 }
 
-extern void *_kernel_start;
-extern u8 _kernel_end;
-
 ultra_memory_map_attribute * ultra_memory_map(ultra_boot_context *ctx)
 {
     ultra_attribute_header *hdr = ctx->attributes;
@@ -227,9 +224,9 @@ void init_memory(ultra_boot_context *ctx)
     #endif
 
     const ulong PAGE_MASK = PAGE_SIZE - 1;
-    void *kernel_start     = (void *)(((ulong)&_kernel_start + PAGE_MASK) & ~PAGE_MASK);
+    void *kernel_start     = (void *)(((ulong)_kernel_start + PAGE_MASK) & ~PAGE_MASK);
     const ulong kernel_size =
-        ((char *)&_kernel_end - (char *)kernel_start + PAGE_SIZE - 1) & ~PAGE_MASK;
+        ((char *)_kernel_end - (char *)kernel_start + PAGE_SIZE - 1) & ~PAGE_MASK;
 
     reserved_entries[reserved_count++] = {kernel_start, kernel_size};
     vmm::virtmem_init((void *)heap_space_start, heap_space_size, reserved_entries, reserved_count);

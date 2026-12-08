@@ -35,7 +35,6 @@
 #include <errno.h>
 #include <kernel/block.h>
 #include <lib/memory.hh>
-#include <linker.hh>
 #include <memory/paging.hh>
 #include <misc.hh>
 #include <pmos/ipc.h>

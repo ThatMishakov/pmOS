@@ -1,5 +1,6 @@
 #pragma once
 #include "arch_paging.hh"
+#include "m68k_temp_mapper.hh"
 
 namespace kernel::m68k::paging
 {
@@ -34,5 +35,11 @@ void m68030_invalidate_range(phys_addr_t page_table, kernel::paging::TLBShootdow
                                   bool free);
 
 u32 m68030_kernel_page_table();
+
+void m68030_apply_page_table(phys_addr_t page_table);
+
+void *m68030_temp_map(M68K_Temp_Mapper *mapper, phys_addr_t phys_frame);
+void m68030_return_temp_map(M68K_Temp_Mapper *mapper, void *virt_addr);
+void m68030_temp_mapper_init(M68K_Temp_Mapper *mapper, void *virt_addr, u32 kernel_ptable_top);
 
 } // namespace kernel::m68k::paging

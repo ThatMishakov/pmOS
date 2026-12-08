@@ -35,16 +35,9 @@ using namespace kernel;
 namespace kernel::paging
 {
 
-constexpr u64 temp_mapper_start_addr = 0177777'776'000'000'000'0000;
-static u64 temp_mapper_offset               = 0;
-
-u64 temp_mapper_get_index(u64 addr) { return (addr / 4096) % 512; }
-
-u64 temp_mapper_get_offset() { return temp_mapper_start_addr + temp_mapper_offset * 4096; }
-
 void *direct_map_location = nullptr;
 
-void *Direct_Mapper::kern_map(u64 phys_frame) { return (void *)((char *)direct_map_location + phys_frame); }
+void *Direct_Mapper::kern_map(phys_addr_t phys_frame) { return (void *)((char *)direct_map_location + phys_frame); }
 void Direct_Mapper::return_map(void * /* unused */)
 {
     // Do nothing and return

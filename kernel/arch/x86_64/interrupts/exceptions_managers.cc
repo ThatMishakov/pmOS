@@ -89,7 +89,6 @@ static void print_registers(TaskDescriptor *task, Logger &logger)
 }
 
 Task_Regs kernel_interrupt_regs;
-extern void *_kernel_start;
 
 void print_kernel_int_stack_trace(Logger &logger)
 {
@@ -98,7 +97,7 @@ void print_kernel_int_stack_trace(Logger &logger)
     // u64 *rbp = (u64 *)kernel_interrupt_regs.rbp;
     // while (rbp) {
     //     auto a    = rbp[1];
-    //     auto filt = (u64)a - (u64)&_kernel_start + kernel_static;
+    //     auto filt = (u64)a - (u64)_kernel_start + kernel_static;
     //     logger.printf(" => 0x%h (0x%h)\n", a, filt);
     //     rbp = (u64 *)rbp[0];
     // }

@@ -91,4 +91,5 @@ c.tool("clang")
 -- Optional development tools remain directly addressable from the CLI.
 c.tool("xgcc")
 c.tool("libstdc++")
-c.tool("lisp")
+c.pkg("lisp")
+

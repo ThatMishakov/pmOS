@@ -26,9 +26,6 @@ using namespace kernel::ia32::paging;
 using namespace kernel::x86_64::paging;
 #endif
 
-extern void *_kernel_start;
-extern u8 _kernel_end;
-
 extern u32 multiboot_cpu_features;
 extern u32 multiboot_kernel_phys_offset;
 
@@ -429,7 +426,7 @@ static void init_memory(multiboot_info *info)
 
     build_memory_map(info);
 
-    auto kernel_size = (char *)&_kernel_end - (char *)&_kernel_start;
+    auto kernel_size = (char *)_kernel_end - (char *)_kernel_start;
     memory_map_reserve(multiboot_kernel_base, kernel_size);
 
     char *ptr2 = (char *)info + sizeof(multiboot_info);
@@ -496,7 +493,7 @@ static void init_memory(multiboot_info *info)
     ulong heap_space_size  = 0 - heap_space_start;
 
     const ulong PAGE_MASK = PAGE_SIZE - 1;
-    void *kernel_start     = (void *)(((ulong)&_kernel_start + PAGE_MASK) & ~PAGE_MASK);
+    void *kernel_start     = (void *)(((ulong)_kernel_start + PAGE_MASK) & ~PAGE_MASK);
 
     kernel::vmm::ReservedEntry reserved_entries[4];
     size_t reserved_count = 0;
@@ -790,7 +787,7 @@ extern "C" void multiboot_main(multiboot_info* info) {
     early_detect_cpu_features();
 
     log::serial_logger.printf("Hello from pmOS kernel (booted with multiboot2)!\n");
-    log::serial_logger.printf("Kernel start: 0x%lh\n", &_kernel_start);
+    log::serial_logger.printf("Kernel start: 0x%lh\n", _kernel_start);
 
     support_nx = (multiboot_cpu_features & NX_MASK) != 0;
     #if defined(__x86_64__)

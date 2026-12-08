@@ -62,7 +62,7 @@ public:
     /// @return Returns the new virtual address or nullpts if the page if there are no slots where
     /// the page can be mapped. The latter should never happen
     ///         and if it does, there is a serious bug in the kernel
-    virtual void *kern_map(u64 phys_frame) = 0;
+    virtual void *kern_map(phys_addr_t phys_frame) = 0;
 
     /// @brief Returns the mapping back, automatically invalidating the TLB entry
     /// @param virt_addr Virtual address previously returned by kern_map.
@@ -104,7 +104,7 @@ template<typename P = void> struct Temp_Mapper_Obj {
      * @param phys_frame Physical page-aligned address that is to be mapped
      * @return P* new virtual address
      */
-    P *map(u64 phys_frame)
+    P *map(phys_addr_t phys_frame)
     {
         if (ptr != nullptr)
             parent.return_map((void *)(ptr));
@@ -149,7 +149,7 @@ template<typename P = void> struct Temp_Mapper_Obj {
 class Direct_Mapper final: public Temp_Mapper
 {
 public:
-    virtual void *kern_map(u64 phys_frame) override;
+    virtual void *kern_map(phys_addr_t phys_frame) override;
     virtual void return_map(void *) override;
 };
 
