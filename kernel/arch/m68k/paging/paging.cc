@@ -6,10 +6,10 @@
 
 namespace {
 
-// void flush_tlb()
-// {
-//     asm("pflusha");
-// }
+void flush_tlb()
+{
+    asm("pflusha");
+}
 
 void flush_m68040(void *virt_addr)
 {
@@ -177,6 +177,11 @@ bool arch_tlb_dont_ipi()
 
 void arch_tlb_finalize(bool)
 {
+}
+
+void flush_tlb_kernel()
+{
+    flush_tlb();
 }
 
 } // namespace kernel::paging

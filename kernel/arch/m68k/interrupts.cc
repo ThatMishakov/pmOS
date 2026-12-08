@@ -40,3 +40,8 @@ extern "C" void user_exception_handler()
 {
     panic("Got a user interrupt");
 }
+
+void early_detect_cpu_features()
+{
+
+}

@@ -99,6 +99,25 @@ void TaskDescriptor::arch_set_system(PrivilegeLevel level)
     is_system = level == PrivilegeLevel::Kernel;
 }
 
+kresult_t TaskDescriptor::inherit_registers_from_current()
+{
+    auto current = sched::get_current_task();
+    assert(current);
+
+    current->before_task_switch();
+
+    regs = current->regs;
+
+    current->after_task_switch();
+
+    return 0;
+}
+
+kresult_t TaskDescriptor::init_fp_state()
+{
+    return 0;
+}
+
 // TODO: FPU
 void kernel::proc::TaskDescriptor::before_task_switch()
 {
