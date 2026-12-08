@@ -5,7 +5,7 @@ return function(c)
         version = "12.10.0",
         revision = 1,
         source = c.source("limine"),
-        dependencies = { "clang", "lld", "llvm", "nasm", "build-essential", "mtools", "pkg-config" },
+        dependencies = { "clang", "lld", "llvm", "nasm", "build-essential", "mtools", "pkg-config", "curl", "ca-certificates" },
         configure = [=[
 X86_FLAGS="--enable-bios \
                --enable-bios-cd \

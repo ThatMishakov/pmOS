@@ -122,11 +122,11 @@ return {
             Archive("https://github.com/Limine-Bootloader/Limine/releases/download/v12.10.0/limine-12.10.0.tar.gz", "89d043166c34dcf764171f2563a3820e836206f9696bfb01fee540efba4f6c81"),
         }
     end,
-    ["lisp"] = function()
-        return Source {
+   ["lisp"] = function()
+    return Source {
             name = "lisp",
             Git("https://github.com/DeanoBurrito/lisp.git", "8abecff982fdce7d451082a361d68db303d08d1c"),
-            dependencies = { "build-essential", "clang" },
+            dependencies = { "build-essential", "curl", "ca-certificates" },
             prepare = [[make -C "${SOURCE_DIR}" bootstrap]],
         }
     end,

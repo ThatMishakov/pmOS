@@ -12,6 +12,7 @@ loongarch64-IMG=build-loongarch64/pmos.img
 aarch64-HYPER-IMG=build-aarch64/pmos-hyper.img
 aarch64-IMG=build-aarch64/pmos.img
 AARCH64_UEFI ?= edk2-aarch64-code.fd
+m68k-IMG=build-m68k/loader-m68k.elf
 
 # The Lua configuration owns dependencies and incremental rebuilds. Always ask
 # Chariot to evaluate them before running QEMU, even when an image already exists.
@@ -66,6 +67,10 @@ $(aarch64-IMG): FORCE | $(CHARIOT)
 
 $(aarch64-HYPER-IMG): FORCE | $(CHARIOT)
 	$(call build_image,aarch64,hyper-disk-image,pmos-hyper.img)
+
+$(m68k-IMG): TOOLCHAIN = gcc
+$(m68k-IMG): FORCE | $(CHARIOT)
+	$(call build_image,m68k,lisp,loader-m68k.elf)
 
 .chariot-tools/bin/chariot $(CURDIR)/.chariot-tools/bin/chariot: scripts/install-chariot.sh
 	./scripts/install-chariot.sh
@@ -169,5 +174,12 @@ qemu-aarch64-limine: $(aarch64-IMG)
 
 qemu-single: $(riscv64-IMG) ovmf-riscv64
 	qemu-system-riscv64 -M virt -cpu rv64 -device ramfb -device virtio-keyboard -device qemu-xhci -device usb-kbd -m 2G -drive if=pflash,unit=0,format=raw,file=ovmf-riscv64/OVMF.fd -device ahci,id=ahci -device ide-hd,drive=hdd0 -drive file=$(riscv64-IMG),if=none,id=hdd0 -serial stdio
+
+qemu-m68k: $(m68k-IMG)
+	qemu-system-m68k \
+		-M virt -cpu m68040 \
+		-m 256M \
+		-kernel $(m68k-IMG) \
+		-nographic -no-reboot
 
 # .PHONY: $(x86_64-IMG) $(riscv64-IMG) $(loongarch64-IMG) $(i686-IMG) $(x86_64-HYPER-IMG) $(x86_64-GRUB-ISO) $(x86_64-HYPER-ISO)
