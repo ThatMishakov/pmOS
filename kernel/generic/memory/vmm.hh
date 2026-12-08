@@ -157,25 +157,23 @@ protected:
     VirtMemFreelist virtmem_freelists[freelist_count];
 
     // TODO: This probably shouldn't be here...
-    static int find_bit(u64 t)
+    static unsigned find_bit(u64 t)
     {
-#ifndef __i386__
+    if constexpr (sizeof(unsigned long) == sizeof(u64))
         return sizeof(t) * 8 - __builtin_clzl(t);
-#else
+    else
         return sizeof(t) * 8 - __builtin_clzll(t);
-#endif
     }
-    static int first_bit(u64 t)
+    static unsigned first_bit(u64 t)
     {
-#ifndef __i386__
-        return __builtin_ffsl(t);
-#else
-        return __builtin_ffsll(t);
-#endif
+    if constexpr (sizeof(unsigned long) == sizeof(u64))
+        return __builtin_ffsl(static_cast<unsigned long>(t));
+    else
+        return __builtin_ffsll(static_cast<unsigned long long>(t));
     }
 
     // Find the index of the freelists array corresponding to the given size
-    int virtmem_freelist_index(u64 size)
+    static unsigned virtmem_freelist_index(u64 size)
     {
         if (size < (1UL << freelist_quantum))
             return 0;
@@ -301,14 +299,15 @@ template<int Q, int M> void *VirtMem<Q, M>::virtmem_alloc_aligned(u64 npages, u6
     const u64 size = npages << Q;
 
     // Find the smallest list that can fit the requested size
-    int l = find_bit(npages) - 1;
+    auto l = find_bit(npages) - 1;
 
     VirtmemBoundaryTag *t = nullptr;
     u64 mask              = ~(((u64)1 << l) - 1);
     u64 wanted_mask       = mask & virtmem_freelist_bitmap;
     while (wanted_mask != 0) {
         // __builtin_ffsl returns the index of the first set bit + 1, or 0 if there are none
-        int idx    = first_bit(wanted_mask) - 1;
+        auto idx    = first_bit(wanted_mask) - 1;
+        assert(idx < freelist_count);
         auto &list = virtmem_freelists[idx];
         for (auto tag = list.begin(); tag != list.end(); tag++) {
             if (tag->size >= size) {
@@ -430,8 +429,9 @@ template<int Q, int M> void *VirtMem<Q, M>::virtmem_alloc(u64 npages, VirtmemAll
             return nullptr;
 
         // __builtin_ffsl returns the index of the first set bit + 1, or 0 if there are none
-        int idx       = first_bit(wanted_mask) - 1;
-        auto &list    = virtmem_freelists[idx];
+        auto idx = first_bit(wanted_mask) - 1;
+        assert(idx < freelist_count);
+        auto &list = virtmem_freelists[idx];
         assert(!list.empty());
         best          = &list.front();
         free_list_idx = idx;
@@ -443,6 +443,7 @@ template<int Q, int M> void *VirtMem<Q, M>::virtmem_alloc(u64 npages, VirtmemAll
     assert(!(best->size % (1 << Q)));
     assert(best->segment_prev != nullptr);
     assert(best->segment_next != nullptr);
+    assert(free_list_idx < freelist_count);
 
     if (best->size == size) {
         // The segment is an exact fit

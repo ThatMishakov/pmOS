@@ -617,4 +617,5 @@ extern phys_addr_t kernel_phys_base;
 
 } // namespace kernel::paging
 
-extern void *_kernel_start;
+extern char _kernel_start[];
+extern char _kernel_end[];

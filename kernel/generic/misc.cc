@@ -28,7 +28,6 @@
 
 #include "misc.hh"
 
-#include "linker.hh"
 #include "utils.hh"
 
 #include <unistd.h>

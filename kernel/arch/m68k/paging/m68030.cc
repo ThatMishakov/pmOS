@@ -39,6 +39,8 @@ static bool cache_inhibit(kernel::paging::Page_Table_Arguments arg)
         return false;
     case kernel::paging::Memory_Type::MemoryNoCache:
     case kernel::paging::Memory_Type::IONoCache:
+    case kernel::paging::Memory_Type::IORelaxed:
+    case kernel::paging::Memory_Type::IOPosted:
         return true;
     }
 
@@ -201,7 +203,7 @@ void m68030_invalidate_range(phys_addr_t page_table, kernel::paging::TLBShootdow
         kernel::paging::Temp_Mapper_Obj<u32> b_mapper(kernel::paging::request_temp_mapper());
         auto b_table = b_mapper.map(a_entry & TABLE_MASK);
 
-        i32 a_addr = (i << 22);
+        u32 a_addr = (i << 22);
         u32 start_idx = a_addr > (u32)virt_addr ? 0 : ((u32)virt_addr >> 12) & 0x3FF;
         u32 end_idx = (limit == 0 && virt_addr != nullptr) or
                       (last_idx == 1024 and i != 1023) or

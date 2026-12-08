@@ -53,7 +53,7 @@ u64 tlb_refill_addr = 0;
 
 static void set_tlbrentry()
 {
-    tlb_refill_addr = kernel_phys_base + (&tlb_refill - (u8 *)&_kernel_start);
+    tlb_refill_addr = kernel_phys_base + (&tlb_refill - (u8 *)_kernel_start);
     csrwr<CSR_TLBRENTRY>(tlb_refill_addr);
 }
 

@@ -727,7 +727,7 @@ static void start_aps()
 
     assert(&smp_trampoline_start < &smp_trampoline_end);
     const auto trampoline_size = (size_t)((char *)&smp_trampoline_end - (char *)&smp_trampoline_start);
-    const phys_addr_t trampoline_phys = (reinterpret_cast<char *>(&smp_trampoline_start) - reinterpret_cast<char *>(&_kernel_start)) + kernel::paging::kernel_phys_base;
+    const phys_addr_t trampoline_phys = (reinterpret_cast<char *>(&smp_trampoline_start) - reinterpret_cast<char *>(_kernel_start)) + kernel::paging::kernel_phys_base;
     const phys_addr_t trampoline_phys_end = trampoline_phys + trampoline_size;
     const phys_addr_t page_mask = PAGE_SIZE - 1;
     const phys_addr_t trampoline_phys_start = trampoline_phys & ~page_mask;
