@@ -550,7 +550,11 @@ protected:
 extern int kernel_pt_generation;
 
 // Arch-generic pointer to the physical address of the top-level page table
+#if defined(__i386__) || defined(__m68k__)
+using ptable_top_ptr_t = u32;
+#else
 using ptable_top_ptr_t = u64;
+#endif
 
 // Generic function to map a page
 kresult_t map_page(ptable_top_ptr_t page_table, u64 phys_addr, void *virt_addr,

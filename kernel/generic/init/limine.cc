@@ -713,7 +713,7 @@ void limine_main()
     if (!idle_page_table)
         panic("Could not create idle page table");
 
-    #if defined(__x86_64__) || defined(__aarch64__)
+    #if defined(__x86_64__) || defined(__aarch64__) || defined(__m68k__)
     init_scheduling_on_bsp();
     #else
     init_scheduling(bsp_cpu_id);
