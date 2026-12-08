@@ -35,4 +35,6 @@ void m68030_invalidate_range(phys_addr_t page_table, kernel::paging::TLBShootdow
 
 u32 m68030_kernel_page_table();
 
+void m68030_apply_page_table(phys_addr_t page_table);
+
 } // namespace kernel::m68k::paging

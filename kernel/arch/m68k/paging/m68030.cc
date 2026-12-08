@@ -137,6 +137,16 @@ u32 m68030_kernel_page_table()
     return kernel_page_table;
 }
 
+void m68030_apply_page_table(phys_addr_t page_table)
+{
+    kernel_page_table = page_table;
+
+    u64 srp = page_table;
+    srp |= (u64)8000 << 48; // limit
+    srp |= (u64)DESCRIPTOR_SHORT << 32; // type
+    asm volatile("pmove %0, %%srp" : : "m"(srp) : "memory");
+}
+
 klib::shared_ptr<M68030PageTable> M68030PageTable::create_empty(unsigned flags)
 {
     klib::shared_ptr<M68030PageTable> table = klib::unique_ptr<M68030PageTable>(new M68030PageTable());

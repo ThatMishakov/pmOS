@@ -184,4 +184,16 @@ void flush_tlb_kernel()
     flush_tlb();
 }
 
+void apply_page_table(ptable_top_ptr_t page_table)
+{
+    switch (kernel::m68k::cpu_kind) {
+    case kernel::m68k::CpuKind::M68020:
+    case kernel::m68k::CpuKind::M68030:
+        m68k::paging::m68030_apply_page_table(page_table);
+        break;
+    default:
+        assert(false);
+    }
+}
+
 } // namespace kernel::paging
