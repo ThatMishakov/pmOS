@@ -94,6 +94,11 @@ bool kernel::proc::TaskDescriptor::is_32bit() const
     return true;
 }
 
+void TaskDescriptor::arch_set_system(PrivilegeLevel level)
+{
+    is_system = level == PrivilegeLevel::Kernel;
+}
+
 // TODO: FPU
 void kernel::proc::TaskDescriptor::before_task_switch()
 {
