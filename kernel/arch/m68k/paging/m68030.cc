@@ -302,4 +302,72 @@ void M68030PageTable::apply()
     asm("pmove %0, %%crp" :: "m"(root_pointer) : "memory" );
 }
 
+void *m68030_temp_map(M68K_Temp_Mapper *mapper, phys_addr_t phys_frame)
+{
+    constexpr u32 size = 16;
+    for (unsigned i = mapper->min_index; i < mapper->start_index + size; ++i) {
+        if (not (mapper->pt_mapped[i] & DESCRIPTOR_TYPE)) {
+            u32 entry = 0;
+            entry |= phys_frame & PAGE_MASK;
+            entry |= DESCRIPTOR_PAGE;
+            
+            __atomic_store_n(mapper->pt_mapped + i, entry, __ATOMIC_RELAXED);
+            mapper->min_index = i + 1;
+
+            char *t = (char *)mapper->pt_mapped;
+            t += (i - mapper->start_index) * PAGE_SIZE;
+            
+            return (void *)t;
+        }
+    }
+
+    return nullptr;
+}
+static u32 temp_mapper_get_index(u32 addr) { return (addr / PAGE_SIZE) % 1024; }
+
+void m68030_return_temp_map(M68K_Temp_Mapper *mapper, void *virt_addr)
+{
+    if (virt_addr == nullptr)
+        return;
+
+    u32 i = temp_mapper_get_index((u32)virt_addr);
+    __atomic_store_n(mapper->pt_mapped + i, 0, __ATOMIC_RELAXED);
+    if (i < mapper->min_index)
+        mapper->min_index = i;
+
+    flush_m68030(virt_addr);
+    flush_i_d();
+}
+
+void m68030_temp_mapper_init(M68K_Temp_Mapper *mapper, void *virt_addr, u32 kernel_ptable_top)
+{
+    mapper->pt_mapped = (u32 *)virt_addr;
+    auto start_index = temp_mapper_get_index((u32)virt_addr);
+    mapper->start_index = start_index;
+    mapper->min_index = start_index + 1;
+
+    kernel::paging::Temp_Mapper_Obj<u32> m(kernel::paging::request_temp_mapper());
+    auto top = m.map(kernel_ptable_top);
+
+    auto a_level = ((u32)virt_addr >> 22) & 0x3ff;
+    auto a_entry = __atomic_load_n(top + a_level, __ATOMIC_RELAXED);
+    if ((a_entry & DESCRIPTOR_TYPE) != DESCRIPTOR_SHORT) {
+        auto new_table = pmm::get_memory_for_kernel(1);
+        if (pmm::alloc_failure(new_table))
+            panic("Failed to allocate memory for temp mapper");
+
+        clear_page(new_table);
+
+        a_entry = new_table | DESCRIPTOR_SHORT;
+        __atomic_store_n(top + a_level, a_entry, __ATOMIC_RELEASE);
+    }
+
+    auto b_phys = a_entry & TABLE_MASK;
+    auto b_table = m.map(b_phys);
+
+    auto entry = b_phys | DESCRIPTOR_SHORT;
+    __atomic_store_n(mapper->pt_mapped + start_index, entry, __ATOMIC_RELAXED);
+    mapper->pt_mapped = (u32 *)virt_addr;
+}
+
 } // namespace kernel::m68k::paging

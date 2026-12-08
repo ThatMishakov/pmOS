@@ -3,8 +3,11 @@
 #include <pmos/containers/map.hh>
 #include "m68030.hh"
 #include <asm.hh>
+#include "m68k_temp_mapper.hh"
 
 namespace {
+
+kernel::m68k::paging::M68K_Temp_Mapper temp_temp_mapper;
 
 void flush_tlb()
 {
@@ -76,6 +79,49 @@ result_t kernel::m68k::Page_Table::insert_global_page_tables(klib::shared_ptr<Pa
         return -ENOMEM;
 
     return 0;
+}
+
+kernel::paging::Temp_Mapper *kernel::m68k::paging::get_temp_temp_mapper(void *addr, u32 kernel_cr3)
+{
+    temp_temp_mapper = kernel::m68k::paging::M68K_Temp_Mapper(addr, kernel_cr3);
+    return &temp_temp_mapper;
+}
+
+void *kernel::m68k::paging::M68K_Temp_Mapper::kern_map(phys_addr_t phys_frame)
+{
+    switch (kernel::m68k::cpu_kind) {
+    case kernel::m68k::CpuKind::M68020:
+    case kernel::m68k::CpuKind::M68030:
+        return m68k::paging::m68030_temp_map(this, phys_frame);
+    default:
+        assert(false);
+    }
+
+    return nullptr;
+}
+
+void kernel::m68k::paging::M68K_Temp_Mapper::return_map(void * addr)
+{
+    switch (kernel::m68k::cpu_kind) {
+    case kernel::m68k::CpuKind::M68020:
+    case kernel::m68k::CpuKind::M68030:
+        m68k::paging::m68030_return_temp_map(this, addr);
+        break;
+    default:
+        assert(false);
+    }
+}
+
+kernel::m68k::paging::M68K_Temp_Mapper::M68K_Temp_Mapper(void *virt_addr, u32 kernel_ptable_top)
+{
+    switch (kernel::m68k::cpu_kind) {
+    case kernel::m68k::CpuKind::M68020:
+    case kernel::m68k::CpuKind::M68030:
+        m68k::paging::m68030_temp_mapper_init(this, virt_addr, kernel_ptable_top);
+        break;
+    default:
+        assert(false);
+    }
 }
 
 phys_addr_t kernel::paging::arch_phys_addr_limit()
