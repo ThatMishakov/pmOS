@@ -21,7 +21,7 @@ using namespace kernel::ia32::paging;
 
 phys_addr_t kernel::paging::kernel_phys_base = 0;
 
-#ifdef __i386__
+#if __LONG_WIDTH__ == 32
 #define ELF_BITNESS R_LARCH_32
 #else
 #define ELF_BITNESS R_LARCH_64

@@ -24,11 +24,6 @@ void arch_specific_park_pre_offline()
 {
 }
 
-void printc(int)
-{
-    panic("printc not implemented for m68k");
-}
-
 extern "C" void print_stack_trace()
 {
 }

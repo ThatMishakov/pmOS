@@ -622,6 +622,10 @@ void flush_range(void *start, size_t size)
 
 } // namespace
 
+void kernel::paging::arch_tlb_flush_begin(bool)
+{
+}
+
 void kernel::paging::arch_tlb_finalize(bool)
 {
     dsb<Barrier::ISH>();
