@@ -3,6 +3,11 @@
 #include <types.hh>
 #include <utils.hh>
 #include "asm.hh"
+#include <kern_logger/kern_logger.hh>
+#include <sched/sched.hh>
+#include <processes/tasks.hh>
+
+using namespace kernel;
 
 namespace kernel::m68k
 {
@@ -30,7 +35,7 @@ void early_detect_cpu_features()
     cacr_write(cacr);
 }
 
-extern void interrupt_entry();
+extern "C" void interrupt_entry();
 constinit static const std::array<void (*)(), 256> ivt = []() constexpr {
     std::array<void (*)(), 256> table{};
     for (std::size_t i = 0; i < table.size(); ++i) {
@@ -80,7 +85,35 @@ extern "C" constinit const std::array<u32, 16> frame_sizes_words = {
     0,  // reserved  
 };
 
+extern int kernel_pt_generation;
+extern int kernel_pt_active_cpus_count[2];
+
 void init_scheduling_on_bsp()
 {
-    panic("Init scheduling stub!");
+    auto i = sched::get_cpu_struct();
+    i->kernel_stack_top = i->kernel_stack.get_stack_top();
+
+    if (!sched::cpus.push_back(i))
+        panic("Could not add sched::CPU_Info struct to cpus vector\n");
+
+    sched::cpu_struct_works = true;
+    
+    asm volatile("movec %0, %%vbr" : : "r"(interrupt_entry) : "memory");
+
+    auto idle = proc::init_idle(i);
+    if (idle != 0)
+        panic("Failed to initialize idle task: %i\n", idle);
+
+    auto t = proc::TaskGroup::create_for_task(i->idle_task);
+    if (!t.success())
+        panic("Failed to create task group for kernel: %i\n", t.result);
+    proc::kernel_tasks = t.val;
+
+    i->current_task = i->idle_task;
+    i->idle_task->page_table->apply_cpu(i);
+
+    i->kernel_pt_generation = kernel::paging::kernel_pt_generation;
+    __atomic_add_fetch(&kernel_pt_active_cpus_count[i->kernel_pt_generation], 1, __ATOMIC_RELAXED);
+
+    log::serial_logger.printf("Scheduling initialized\n");
 }
