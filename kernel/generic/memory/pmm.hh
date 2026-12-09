@@ -51,6 +51,13 @@ namespace pmm
             u64 size;
         };
 
+        struct PageTableHead {
+            Page *next;
+            size_t refcount;
+            // For m68k and probably others
+            u32 bitmap;
+        };
+
         struct RCUState {
             memory::RCU_Head rcu_h;
             size_t pages_to_free;
@@ -60,6 +67,7 @@ namespace pmm
             RCUState rcu_state;
             Mem_Object_LL_Head l;
             PendingAllocHead pending_alloc_head;
+            PageTableHead page_table_head;
             pmos::containers::DoubleListHead<Page>
                 free_region_list; // This is a bit of a workaround
             FreeRegionHead free_region_head;

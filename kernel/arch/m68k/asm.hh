@@ -42,3 +42,39 @@ static inline void m68030_flush_user_all()
         : "memory"
     );
 }
+
+static inline void m68040_cpushp_dc(unsigned long phys_page)
+{
+    asm volatile(
+        ".chip 68040\n\t"
+        "cpushp %%dc, (%0)\n\t"
+        ".chip 68k"
+        :: "a"(phys_page) : "memory"
+    );
+}
+
+static inline void m68040_cpushl_dc(unsigned long phys_addr)
+{
+    asm volatile(
+        ".chip 68040\n\t"
+        "cpushl %%dc, (%0)\n\t"
+        ".chip 68k"
+        :: "a"(phys_addr) : "memory"
+    );
+}
+
+static inline void flush_tlb()
+{
+    asm("pflusha");
+}
+
+static inline void flush_m68040(void *virt_addr)
+{
+    register void *a0 asm("%a0") = virt_addr;
+
+    asm(".word 0xf508\n\t" // pflush (A0)
+        "nop\n\t"
+        :
+        : "r"(a0)
+        : "memory");
+}

@@ -29,8 +29,6 @@ static constexpr u32 ACTUAL_MASK = 0xfffff000; // 4KB mask
 
 using namespace kernel::paging;
 
-static u32 kernel_page_table = 0;
-
 static bool cache_inhibit(kernel::paging::Page_Table_Arguments arg)
 {
     switch (arg.cache_policy) {
@@ -127,20 +125,8 @@ kresult_t m68030_unmap_page(ptable_top_ptr_t page_table, kernel::paging::TLBShoo
     return 0;
 }
 
-kresult_t m68030_unmap_kernel_page(kernel::paging::TLBShootdownContext &ctx, void *virt_addr, bool free)
-{
-    return m68030_unmap_page(kernel_page_table, ctx, virt_addr, free);
-}
-
-u32 m68030_kernel_page_table()
-{
-    return kernel_page_table;
-}
-
 void m68030_apply_page_table(phys_addr_t page_table)
 {
-    kernel_page_table = page_table;
-
     u64 srp = page_table;
     srp |= (u64)8000 << 48; // limit
     srp |= (u64)DESCRIPTOR_SHORT << 32; // type
@@ -175,11 +161,6 @@ klib::shared_ptr<Page_Table> M68030PageTable::create_clone()
 {
     // TODO
     return {};
-}
-
-kresult_t M68030PageTable::map(phys_addr_t page_addr, void *virt_addr, Page_Table_Arguments arg)
-{
-    return m68030_map_page(table_root, page_addr, virt_addr, arg);
 }
 
 template <typename T>
@@ -366,7 +347,7 @@ void m68030_temp_mapper_init(M68K_Temp_Mapper *mapper, void *virt_addr, u32 kern
     auto b_table = m.map(b_phys);
 
     auto entry = b_phys | DESCRIPTOR_SHORT;
-    __atomic_store_n(mapper->pt_mapped + start_index, entry, __ATOMIC_RELAXED);
+    __atomic_store_n(b_table + start_index, entry, __ATOMIC_RELAXED);
     mapper->pt_mapped = (u32 *)virt_addr;
 }
 
