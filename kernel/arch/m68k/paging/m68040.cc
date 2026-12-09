@@ -1,7 +1,10 @@
-#include "m68030.hh"
+#include "m68040.hh"
 #include <pmos/utility/scope_guard.hh>
 #include <algorithm>
 #include <asm.hh>
+
+using namespace kernel;
+using namespace kernel::paging;
 
 static constexpr u32 TABLE_MASK = 0xfffffff0;
 static constexpr u32 PAGE_MASK = 0xfffff000; // 4KB mask
@@ -10,6 +13,7 @@ constexpr u32 PDT_TYPE_MASK = 0x3;
 constexpr u32 PDT_TYPE_INVALID = 0x0;
 constexpr u32 PDT_TYPE_RESIDENT = 0x3;
 constexpr u32 WRITE_PROTECTED = 1 << 2;
+constexpr u32 MODIFIED = 1 << 4;
 
 constexpr u32 CM_MASK = 0x3 << 5;
 constexpr u32 CM_CACHEABLE_WT = 0x0 << 5;
@@ -26,8 +30,34 @@ namespace {
 
 constexpr u32 ALLOC_FAILURE = 0xffffffff;
 
-u32 alloc_page_dir();
-u32 alloc_leaf_pt();
+// TODO
+u32 alloc_page_dir()
+{
+    auto phys = pmm::get_memory_for_kernel(1);
+    if (pmm::alloc_failure(phys))
+        return ALLOC_FAILURE;
+
+    clear_page(phys);
+    return phys;
+}
+u32 alloc_leaf_pt()
+{
+    auto phys = pmm::get_memory_for_kernel(1);
+    if (pmm::alloc_failure(phys))
+        return ALLOC_FAILURE;
+
+    clear_page(phys);
+    return phys;
+}
+
+void free_page_dir(u32 phys_addr)
+{
+    pmm::free_memory_for_kernel(phys_addr, 1);
+}
+void free_leaf_pt(u32 phys_addr)
+{
+    pmm::free_memory_for_kernel(phys_addr, 1);
+}
 
 constexpr bool alloc_failure(u32 phys_addr)
 {
@@ -53,10 +83,29 @@ u32 cache_bits(kernel::paging::Page_Table_Arguments arg)
     return 0;
 }
 
+kernel::paging::Memory_Type cache_policy(u32 cm_bits)
+{
+    switch (cm_bits & CM_MASK) {
+    case CM_CACHEABLE_WB:
+        return kernel::paging::Memory_Type::Normal;
+    case CM_CACHEABLE_WT:
+        return kernel::paging::Memory_Type::Framebuffer;
+    case CM_NC_SERIALIZED:
+        return kernel::paging::Memory_Type::IONoCache;
+    case CM_NC_UNSERIALIZED:
+        return kernel::paging::Memory_Type::IORelaxed;
+    }
+}
+
 u32 user_bits(kernel::paging::Page_Table_Arguments arg)
 {
     auto bit = arg.extra & 0x01;
     return bit << 11;
+}
+
+u8 user_bits_to_extra(u32 bits)
+{
+    return (bits >> 11) & 0x01;
 }
 
 } // namespace
@@ -86,7 +135,6 @@ kresult_t m68040_map_page(kernel::paging::ptable_top_ptr_t page_table, phys_addr
         if (alloc_failure(new_table))
             return -ENOMEM;
 
-        clear_page(new_table);
         m68040_cpushp_dc(new_table);
 
         top_entry = new_table | PDT_TYPE_RESIDENT;
@@ -103,7 +151,6 @@ kresult_t m68040_map_page(kernel::paging::ptable_top_ptr_t page_table, phys_addr
         if (alloc_failure(new_low))
             return -ENOMEM;
 
-        clear_page(new_low);
         m68040_cpushp_dc(new_low);
 
         mid_entry = new_low | PDT_TYPE_RESIDENT;
@@ -236,7 +283,6 @@ void m68040_temp_mapper_init(M68K_Temp_Mapper *mapper, void *virt_addr, u32 kern
         if (alloc_failure(new_table))
             panic("Failed to allocate memory for temp mapper");
 
-        clear_page(new_table);
         m68040_cpushp_dc(new_table);
 
         top_entry = new_table | PDT_TYPE_RESIDENT;
@@ -253,7 +299,6 @@ void m68040_temp_mapper_init(M68K_Temp_Mapper *mapper, void *virt_addr, u32 kern
         if (alloc_failure(new_low))
             panic("Failed to allocate memory for temp mapper");
 
-        clear_page(new_low);
         m68040_cpushp_dc(new_low);
 
         mid_entry = new_low | PDT_TYPE_RESIDENT;
@@ -280,6 +325,193 @@ void m68040_apply_page_table(phys_addr_t page_table)
         : "r"(page_table)
         : "memory"
     );
+}
+
+void M68040PageTable::apply()
+{
+    asm volatile(
+        ".chip 68040\n\t"
+        "movec %0, %%urp\n\t"
+        ".chip 68k"
+        :
+        : "r"(table_root)
+        : "memory"
+    );
+
+    m68040_flush_non_global();
+}
+
+void m68040_invalidate_range(kernel::paging::ptable_top_ptr_t page_table, kernel::paging::TLBShootdownContext &ctx, void *virt_addr, size_t size_bytes,
+                                  bool free)
+{
+    const u32 page_size = 1u << page_order;
+    const u32 page_mask = ~(page_size - 1);
+    const u32 low_entries = 1u << (18 - page_order);
+
+    assert(!(reinterpret_cast<uintptr_t>(virt_addr) & ~page_mask));
+    assert(!(size_bytes & ~page_mask));
+
+    if (size_bytes == 0)
+        return;
+
+    const u64 start = reinterpret_cast<uintptr_t>(virt_addr);
+    const u64 end = start + size_bytes;
+
+    const u32 first_top = start >> 25;
+    const u32 last_top = (end - 1) >> 25;
+
+    kernel::paging::Temp_Mapper_Obj<u32> top_mapper(kernel::paging::request_temp_mapper());
+    kernel::paging::Temp_Mapper_Obj<u32> mid_mapper(kernel::paging::request_temp_mapper());
+    kernel::paging::Temp_Mapper_Obj<u32> low_mapper(kernel::paging::request_temp_mapper());
+
+    auto top = top_mapper.map_misaligned(page_table);
+
+    for (u32 top_idx = first_top; top_idx <= last_top; ++top_idx) {
+        auto top_entry = __atomic_load_n(top + top_idx, __ATOMIC_RELAXED);
+        if ((top_entry & PDT_TYPE_MASK) != PDT_TYPE_RESIDENT)
+            continue;
+
+        auto mid_phys = top_entry & TABLE_MASK;
+        auto mid = mid_mapper.map_misaligned(mid_phys);
+
+        const u64 top_base = u64(top_idx) << 25;
+        const u64 top_end = top_base + (1ULL << 25);
+        const u64 mid_start_addr = start > top_base ? start : top_base;
+        const u64 mid_end_addr = end < top_end ? end : top_end;
+
+        const u32 first_mid = (mid_start_addr >> 18) & 0x7f;
+        const u32 last_mid = ((mid_end_addr - 1) >> 18) & 0x7f;
+
+        for (u32 mid_idx = first_mid; mid_idx <= last_mid; ++mid_idx) {
+            auto mid_entry = __atomic_load_n(mid + mid_idx, __ATOMIC_RELAXED);
+            if ((mid_entry & PDT_TYPE_MASK) != PDT_TYPE_RESIDENT)
+                continue;
+
+            auto low_phys = mid_entry & TABLE_MASK;
+            auto low = low_mapper.map_misaligned(low_phys);
+
+            const u64 mid_base = top_base | (u64(mid_idx) << 18);
+            const u64 mid_end = mid_base + (1ULL << 18);
+            const u64 low_start_addr = start > mid_base ? start : mid_base;
+            const u64 low_end_addr = end < mid_end ? end : mid_end;
+
+            const u32 first_low = (low_start_addr >> page_order) & (low_entries - 1);
+            const u32 last_low = ((low_end_addr - 1) >> page_order) & (low_entries - 1);
+
+            for (u32 low_idx = first_low; low_idx <= last_low; ++low_idx) {
+                auto low_entry = __atomic_load_n(low + low_idx, __ATOMIC_RELAXED);
+                if ((low_entry & PDT_TYPE_MASK) != PDT_TYPE_RESIDENT)
+                    continue;
+
+                __atomic_store_n(low + low_idx, 0, __ATOMIC_RELEASE);
+                m68040_cpushl_dc(low_phys + low_idx * sizeof(u32));
+
+                ctx.invalidate_page(reinterpret_cast<void *>(
+                    static_cast<uintptr_t>(mid_base | (u64(low_idx) << page_order))));
+                if (free)
+                    pmm::free_memory_for_kernel(low_entry & page_mask, 1);
+            }
+        }
+    }
+}
+
+void M68040PageTable::invalidate_range(kernel::paging::TLBShootdownContext &ctx, void *virt_addr, size_t size_bytes,
+                                       bool free)
+{
+    m68040_invalidate_range(table_root, ctx, virt_addr, size_bytes, free);
+}
+
+void M68040PageTable::invalidate_tlb(void *page)
+{
+    flush_m68040(page);
+}
+
+void M68040PageTable::invalidate_tlb(void *start, size_t size)
+{
+    for (phys_addr_t i = 0; i < size; i += PAGE_SIZE)
+        flush_m68040((void *)((char *)start + i));
+}
+
+void M68040PageTable::tlb_flush_all()
+{
+    m68040_flush_non_global();
+}
+
+klib::shared_ptr<M68040PageTable> M68040PageTable::create_empty(unsigned flags)
+{
+    klib::shared_ptr<M68040PageTable> table = klib::unique_ptr<M68040PageTable>(new M68040PageTable());
+    if (!table)
+        return {};
+
+    auto phys = alloc_page_dir();
+    if (alloc_failure(phys))
+        return {};
+    m68040_cpushp_dc(phys);
+
+    auto guard = pmos::utility::make_scope_guard([&]() {
+        free_page_dir(phys);
+    });
+
+    auto r = insert_global_page_tables(table);
+    if (r)
+        return {};
+
+    table->table_root = phys;
+    guard.dismiss();
+    return table;
+}
+
+klib::shared_ptr<Page_Table> M68040PageTable::create_clone()
+{
+    // TODO
+    return {};
+}
+
+kernel::paging::Page_Info M68040PageTable::get_page_mapping(void *virt_addr) const
+{
+    assert(!(reinterpret_cast<uintptr_t>(virt_addr) & ~PAGE_MASK));
+
+    uintptr_t virt = reinterpret_cast<uintptr_t>(virt_addr);
+
+    kernel::paging::Temp_Mapper_Obj<u32> mapper(kernel::paging::request_temp_mapper());
+    auto top_idx = (virt >> 25) & 0x7f;
+    auto mid_idx = (virt >> 18) & 0x7f;
+    auto low_idx = page_order == 12 ?
+        (virt >> 12) & 0x3f : // 4KB pages
+        (virt >> 13) & 0x1f; // 8KB pages
+
+    auto top = mapper.map_misaligned(table_root);
+    auto top_entry = __atomic_load_n(top + top_idx, __ATOMIC_RELAXED);
+    if ((top_entry & PDT_TYPE_MASK) != PDT_TYPE_RESIDENT) {
+        return {};
+    }
+
+    auto mid_phys = top_entry & TABLE_MASK;
+    auto mid = mapper.map_misaligned(mid_phys);
+    auto mid_entry = __atomic_load_n(mid + mid_idx, __ATOMIC_RELAXED);
+    if ((mid_entry & PDT_TYPE_MASK) != PDT_TYPE_RESIDENT) {
+        return {};
+    }
+
+    auto low_phys = mid_entry & TABLE_MASK;
+    auto low = mapper.map_misaligned(low_phys);
+    auto low_entry = __atomic_load_n(low + low_idx, __ATOMIC_RELAXED);
+    if ((low_entry & PDT_TYPE_MASK) != PDT_TYPE_RESIDENT) {
+        return {};
+    }
+
+    kernel::paging::Page_Info info{};
+    info.is_allocated = true;
+    info.readable = true;
+    info.executable = true; // TODO?
+    info.page_addr = low_entry & PAGE_MASK;
+    info.writeable = !(low_entry & WRITE_PROTECTED);
+    info.user_access = !(low_entry & SUPERVISOR_PROTECTED);
+    // info.global = !!(low_entry & GLOBAL);
+    info.dirty = !!(low_entry & MODIFIED);
+    info.cache_policy = cache_policy(low_entry);
+    info.flags = user_bits_to_extra(low_entry);
+    return info;
 }
 
 } // namespace kernel::m68k::paging

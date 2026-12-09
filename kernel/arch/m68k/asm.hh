@@ -70,11 +70,30 @@ static inline void flush_tlb()
 
 static inline void flush_m68040(void *virt_addr)
 {
-    register void *a0 asm("%a0") = virt_addr;
-
-    asm(".word 0xf508\n\t" // pflush (A0)
-        "nop\n\t"
+    asm volatile(
+        ".chip 68040\n\t"
+        "pflush (%0)\n\t"
+        ".chip 68k"
         :
-        : "r"(a0)
+        : "a"(virt_addr)
+        : "memory");
+}
+
+static inline void m68040_flush_non_global()
+{
+    asm volatile(
+        ".chip 68040\n\t"
+        "pflushan\n\t"
+        ".chip 68k"
+        ::: "memory"
+    );
+}
+
+static inline void set_dfc(unsigned long dfc)
+{
+    asm volatile(
+        "movec %0,%%dfc\n\t"
+        :
+        : "r"(dfc)
         : "memory");
 }

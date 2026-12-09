@@ -49,6 +49,14 @@ void kernel::paging::invalidate_tlb_kernel(void *addr, size_t size)
     }
 }
 
+void kernel::paging::arch_tlb_finalize(bool for_kernel)
+{
+    if (for_kernel and
+        (kernel::m68k::cpu_kind == kernel::m68k::CpuKind::M68040 or
+        kernel::m68k::cpu_kind == kernel::m68k::CpuKind::M68060))
+        set_dfc(1);
+}
+
 namespace {
 
 pmos::containers::map<u64, klib::weak_ptr<kernel::m68k::paging::Page_Table>> global_page_tables;
@@ -255,10 +263,6 @@ bool arch_tlb_dont_ipi()
 {
     // There is no SMP support for m68k
     return true;
-}
-
-void arch_tlb_finalize(bool)
-{
 }
 
 void flush_tlb_kernel()
