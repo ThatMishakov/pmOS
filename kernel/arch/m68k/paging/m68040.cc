@@ -335,6 +335,10 @@ void m68040_apply_page_table(phys_addr_t page_table)
         : "r"(page_table)
         : "memory"
     );
+
+    set_dfc(5);
+    m68040_flush_tlb();
+    set_dfc(1);
 }
 
 void M68040PageTable::apply()

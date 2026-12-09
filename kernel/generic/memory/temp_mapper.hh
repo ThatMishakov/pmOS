@@ -120,8 +120,8 @@ template<typename P = void> struct Temp_Mapper_Obj {
         if (ptr != nullptr)
             parent.return_map((void *)(ptr));
 
-        ptr = reinterpret_cast<P *>(parent.kern_map(phys_frame & PAGE_MASK));
-        return reinterpret_cast<P *>(reinterpret_cast<uintptr_t>(ptr) | (phys_frame & ~PAGE_MASK));
+        ptr = reinterpret_cast<P *>(parent.kern_map(phys_frame & ~PAGE_MASK));
+        return reinterpret_cast<P *>(reinterpret_cast<uintptr_t>(ptr) | (phys_frame & PAGE_MASK));
     }
 
     /**

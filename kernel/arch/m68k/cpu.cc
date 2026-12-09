@@ -2,17 +2,32 @@
 #include <array>
 #include <types.hh>
 #include <utils.hh>
+#include "asm.hh"
 
 namespace kernel::m68k
 {
 
-CpuKind cpu_kind = CpuKind::M68030;
+CpuKind cpu_kind = CpuKind::M68020;
 
 } // namespace kernel::m68k
 
 void early_detect_cpu_features()
 {
+    auto cacr = cacr_read();
 
+    cacr_write(0xffffffff);
+    auto val = cacr_read();
+    if (val & 0x10000000) {
+        kernel::m68k::cpu_kind = kernel::m68k::CpuKind::M68060;
+    } else if (val & 0x00008000) {
+        kernel::m68k::cpu_kind = kernel::m68k::CpuKind::M68040;
+    } else if (val & 0x00000200) {
+        kernel::m68k::cpu_kind = kernel::m68k::CpuKind::M68030;
+    } else {
+        kernel::m68k::cpu_kind = kernel::m68k::CpuKind::M68020;
+    }
+
+    cacr_write(cacr);
 }
 
 extern void interrupt_entry();

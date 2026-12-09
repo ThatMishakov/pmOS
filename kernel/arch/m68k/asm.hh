@@ -10,6 +10,18 @@ static inline void flush_i_d()
         : "d0", "memory");
 }
 
+static inline u32 cacr_read()
+{
+    u32 val;
+    asm("movec %%cacr, %0" : "=d"(val) : : "memory");
+    return val;
+}
+
+static inline void cacr_write(u32 val)
+{
+    asm("movec %0, %%cacr" : : "d"(val) : "memory");
+}
+
 static inline void flush_m68030(void *virt_addr)
 {
     register void *a0 asm("%a0") = virt_addr;

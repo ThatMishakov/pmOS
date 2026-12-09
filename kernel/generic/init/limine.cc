@@ -156,16 +156,19 @@ __attribute__((used)) struct limine_framebuffer_request fb_req = {
 
 static void init_fb()
 {
+    if (!fb_req.response)
+        return;
+
     struct limine_framebuffer_response r;
-    copy_from_phys((u64)fb_req.response - hhdm_offset, &r, sizeof(r));
+    copy_from_phys((ulong)fb_req.response - hhdm_offset, &r, sizeof(r));
 
     limine_framebuffer *framebuffers[r.framebuffer_count];
-    copy_from_phys((u64)r.framebuffers - hhdm_offset, framebuffers,
+    copy_from_phys((ulong)r.framebuffers - hhdm_offset, framebuffers,
                    r.framebuffer_count * sizeof(limine_framebuffer *));
 
     if (r.framebuffer_count != 0) {
         limine_framebuffer fb;
-        copy_from_phys((u64)framebuffers[0] - hhdm_offset, &fb, sizeof(fb));
+        copy_from_phys((ulong)framebuffers[0] - hhdm_offset, &fb, sizeof(fb));
 
         phys_addr_t phys_addr = (char *)fb.address - (char *)hhdm_offset;
 
@@ -337,6 +340,7 @@ void construct_paging()
     serial_logger.printf("Paging initialized!\n");
 
     #ifdef __m68k__
+    global_temp_mapper = temp_temp_mapper;
     init_uart();
     #endif
 
@@ -347,7 +351,7 @@ void construct_paging()
 
     serial_logger.printf("Copying memory regions...\n");
 
-    copy_from_phys((u64)resp.entries - hhdm_offset, regions.data(),
+    copy_from_phys((ulong)resp.entries - hhdm_offset, regions.data(),
                    resp.entry_count * sizeof(limine_memmap_entry *));
 
     limine_memory_regions = new pmos::containers::vector<limine_memmap_entry> {};
@@ -359,7 +363,7 @@ void construct_paging()
         panic("Failed to reserve memory for regions_data");
 
     for (size_t i = 0; i < resp.entry_count; i++) {
-        copy_from_phys((u64)regions[i] - hhdm_offset, &regions_data[i],
+        copy_from_phys((ulong)regions[i] - hhdm_offset, &regions_data[i],
                        sizeof(limine_memmap_entry));
     }
 
@@ -421,7 +425,7 @@ void init_modules()
     if (resp == nullptr)
         return;
 
-    const u64 resp_phys = (u64)resp - hhdm_offset;
+    const u64 resp_phys = (ulong)resp - hhdm_offset;
     limine_module_response r;
     copy_from_phys(resp_phys, &r, sizeof(r));
 
@@ -429,7 +433,7 @@ void init_modules()
     if (!modules.resize(r.module_count))
         panic("Failed to reserve memory for modules");
 
-    const u64 files_phys = (u64)r.modules - hhdm_offset;
+    const u64 files_phys = (ulong)r.modules - hhdm_offset;
     copy_from_phys(files_phys, modules.data(), r.module_count * sizeof(limine_file *));
 
     if (!::modules.reserve(r.module_count))
@@ -438,13 +442,13 @@ void init_modules()
     const u64 page_mask = PAGE_SIZE - 1;
     for (auto &mm: modules) {
         limine_file f;
-        copy_from_phys((u64)mm - hhdm_offset, &f, sizeof(f));
+        copy_from_phys((ulong)mm - hhdm_offset, &f, sizeof(f));
         boot_module m = {
-            .path      = capture_from_phys((u64)f.path - hhdm_offset),
-            .cmdline   = capture_from_phys((u64)f.string - hhdm_offset),
-            .phys_addr = (u64)f.address - hhdm_offset,
+            .path      = capture_from_phys((ulong)f.path - hhdm_offset),
+            .cmdline   = capture_from_phys((ulong)f.string - hhdm_offset),
+            .phys_addr = (ulong)f.address - hhdm_offset,
             .size      = f.size,
-            .object    = Mem_Object::create_from_phys((u64)f.address - hhdm_offset,
+            .object    = Mem_Object::create_from_phys((ulong)f.address - hhdm_offset,
                                                       (f.size + page_mask) & ~page_mask, true),
         };
 
@@ -461,10 +465,10 @@ pmos::containers::vector<klib::unique_ptr<load_tag_generic>> construct_load_tag_
         return tags;
 
     struct limine_framebuffer_response r;
-    copy_from_phys((u64)fb_req.response - hhdm_offset, &r, sizeof(r));
+    copy_from_phys((ulong)fb_req.response - hhdm_offset, &r, sizeof(r));
 
     limine_framebuffer *framebuffers[r.framebuffer_count];
-    copy_from_phys((u64)r.framebuffers - hhdm_offset, framebuffers,
+    copy_from_phys((ulong)r.framebuffers - hhdm_offset, framebuffers,
                    r.framebuffer_count * sizeof(limine_framebuffer *));
 
     if (!tags.reserve(r.framebuffer_count))
@@ -472,7 +476,7 @@ pmos::containers::vector<klib::unique_ptr<load_tag_generic>> construct_load_tag_
 
     for (size_t i = 0; i < r.framebuffer_count; i++) {
         limine_framebuffer fb;
-        copy_from_phys((u64)framebuffers[i] - hhdm_offset, &fb, sizeof(fb));
+        copy_from_phys((ulong)framebuffers[i] - hhdm_offset, &fb, sizeof(fb));
 
         klib::unique_ptr<load_tag_generic> tag = (load_tag_generic *)new load_tag_framebuffer;
         if (!tag) {
@@ -485,7 +489,7 @@ pmos::containers::vector<klib::unique_ptr<load_tag_generic>> construct_load_tag_
         tag->offset_to_next = sizeof(load_tag_framebuffer);
 
         load_tag_framebuffer *desc = (load_tag_framebuffer *)tag.get();
-        desc->framebuffer_addr     = (u64)fb.address - hhdm_offset;
+        desc->framebuffer_addr     = (ulong)fb.address - hhdm_offset;
         desc->framebuffer_pitch    = fb.pitch;
         desc->framebuffer_width    = fb.width;
         desc->framebuffer_height   = fb.height;
@@ -604,14 +608,14 @@ void init_acpi()
     }
 
     limine_rsdp_response resp;
-    copy_from_phys((u64)rsdp_request.response - hhdm_offset, &resp, sizeof(resp));
+    copy_from_phys((ulong)rsdp_request.response - hhdm_offset, &resp, sizeof(resp));
 
     if (resp.address == 0) {
         serial_logger.printf("RSDP not found\n");
         return;
     }
 
-    u64 addr = (u64)resp.address - hhdm_offset;
+    u64 addr = (ulong)resp.address - hhdm_offset;
     serial_logger.printf("RSDP found at 0x%x\n", addr);
    
     init_acpi(addr);
@@ -637,7 +641,7 @@ void init_dtb()
     }
 
     limine_dtb_response resp;
-    copy_from_phys((u64)dtb_request.response - hhdm_offset, &resp, sizeof(resp));
+    copy_from_phys((ulong)dtb_request.response - hhdm_offset, &resp, sizeof(resp));
 
     phys_addr_t addr = (phys_addr_t)resp.dtb_ptr - hhdm_offset;
     serial_logger.printf("DTB found at 0x%x\n", addr);
