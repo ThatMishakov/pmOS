@@ -481,6 +481,8 @@ void Page_Table::trigger_shootdown(Page_Table *maybe_page_table, sched::CPU_Info
         assert(kernel_shootdown_desc != nullptr);
         auto &desc = *kernel_shootdown_desc;
 
+        arch_tlb_flush_begin(true);
+
         for (auto page: desc.iterate_over_pages())
             invalidate_tlb_kernel(page);
 
@@ -497,6 +499,8 @@ void Page_Table::trigger_shootdown(Page_Table *maybe_page_table, sched::CPU_Info
 
         assert(kernel_shootdown_desc != nullptr);
         auto &desc = *kernel_shootdown_desc;
+
+        arch_tlb_flush_begin(true);
 
         for (auto page: desc.iterate_over_pages())
             invalidate_tlb_kernel(page);
@@ -529,6 +533,8 @@ void Page_Table::trigger_shootdown(Page_Table *maybe_page_table, sched::CPU_Info
 
         assert(maybe_page_table->shootdown_descriptor != nullptr);
         auto &desc = *maybe_page_table->shootdown_descriptor;
+
+        arch_tlb_flush_begin(false);
 
         if (desc.flush_all()) {
             maybe_page_table->tlb_flush_all();

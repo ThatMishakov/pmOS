@@ -128,7 +128,7 @@ kresult_t m68030_unmap_page(ptable_top_ptr_t page_table, kernel::paging::TLBShoo
 void m68030_apply_page_table(phys_addr_t page_table)
 {
     u64 srp = page_table;
-    srp |= (u64)8000 << 48; // limit
+    srp |= (u64)0x8000 << 48; // limit
     srp |= (u64)DESCRIPTOR_SHORT << 32; // type
     asm volatile("pmove %0, %%srp" : : "m"(srp) : "memory");
 }
@@ -177,7 +177,7 @@ void m68030_invalidate_range(phys_addr_t page_table, kernel::paging::TLBShootdow
 
     u32 limit        = u32(virt_addr) + size_bytes;
     u32 first_a_idx = (u32(virt_addr) >> 22) & 0x3FF;
-    u32 end_aligned  = alignup((u32(virt_addr) + size_bytes), 22);
+    u32 end_aligned  = alignup((u32(virt_addr) + size_bytes), 1u << 22);
     u32 last_idx     = (end_aligned >> 22) & 0x3FF;
     if (last_idx == 0 && end_aligned != (u32)virt_addr)
         last_idx = 1024;
@@ -225,20 +225,17 @@ void M68030PageTable::invalidate_range(kernel::paging::TLBShootdownContext &ctx,
 void M68030PageTable::invalidate_tlb(void *page)
 {
     m68030_flush_user_page(page);
-    flush_i_d();
 }
 
 void M68030PageTable::invalidate_tlb(void *start, size_t size)
 {
     for (phys_addr_t i = 0; i < size; i += PAGE_SIZE)
         m68030_flush_user_page((void *)((char *)start + i));
-    flush_i_d();
 }
 
 void M68030PageTable::tlb_flush_all()
 {
     m68030_flush_user_all();
-    flush_i_d();
 }
 
 Page_Info M68030PageTable::get_page_mapping(void *virt_addr) const
@@ -346,7 +343,7 @@ void m68030_temp_mapper_init(M68K_Temp_Mapper *mapper, void *virt_addr, u32 kern
     auto b_phys = a_entry & TABLE_MASK;
     auto b_table = m.map(b_phys);
 
-    auto entry = b_phys | DESCRIPTOR_SHORT;
+    auto entry = b_phys | DESCRIPTOR_PAGE;
     __atomic_store_n(b_table + start_index, entry, __ATOMIC_RELAXED);
     mapper->pt_mapped = (u32 *)virt_addr;
 }

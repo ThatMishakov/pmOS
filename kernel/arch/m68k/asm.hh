@@ -68,6 +68,16 @@ static inline void flush_tlb()
     asm("pflusha");
 }
 
+static inline void m68040_flush_tlb()
+{
+    asm volatile(
+        ".chip 68040\n\t"
+        "pflusha\n\t"
+        ".chip 68k"
+        ::: "memory"
+    );
+}
+
 static inline void flush_m68040(void *virt_addr)
 {
     asm volatile(

@@ -18,7 +18,6 @@ void kernel::paging::invalidate_tlb_kernel(void *addr)
     case kernel::m68k::CpuKind::M68020:
     case kernel::m68k::CpuKind::M68030:
         flush_m68030(addr);
-        flush_i_d();
         break;
     case kernel::m68k::CpuKind::M68040:
     case kernel::m68k::CpuKind::M68060:
@@ -36,8 +35,6 @@ void kernel::paging::invalidate_tlb_kernel(void *addr, size_t size)
     case kernel::m68k::CpuKind::M68030:
         for (phys_addr_t i = 0; i < size; i += PAGE_SIZE)
             flush_m68030((void *)((char *)addr + i));
-
-        flush_i_d();
         break;
     case kernel::m68k::CpuKind::M68040:
     case kernel::m68k::CpuKind::M68060:
@@ -49,12 +46,36 @@ void kernel::paging::invalidate_tlb_kernel(void *addr, size_t size)
     }
 }
 
+void kernel::paging::arch_tlb_flush_begin(bool for_kernel)
+{
+    switch (kernel::m68k::cpu_kind) {
+    case kernel::m68k::CpuKind::M68040:
+    case kernel::m68k::CpuKind::M68060:
+        if (!for_kernel)
+            break;
+        set_dfc(5);
+        break;
+    default:
+        break;
+    }
+}
+
 void kernel::paging::arch_tlb_finalize(bool for_kernel)
 {
-    if (for_kernel and
-        (kernel::m68k::cpu_kind == kernel::m68k::CpuKind::M68040 or
-        kernel::m68k::cpu_kind == kernel::m68k::CpuKind::M68060))
+    switch (kernel::m68k::cpu_kind) {
+    case kernel::m68k::CpuKind::M68020:
+    case kernel::m68k::CpuKind::M68030:
+        flush_i_d();
+        break;
+    case kernel::m68k::CpuKind::M68040:
+    case kernel::m68k::CpuKind::M68060:
+        if (!for_kernel)
+            break;
         set_dfc(1);
+        break;
+    default:
+        assert(false);
+    }
 }
 
 namespace {
@@ -267,7 +288,18 @@ bool arch_tlb_dont_ipi()
 
 void flush_tlb_kernel()
 {
-    flush_tlb();
+    switch (kernel::m68k::cpu_kind) {
+    case kernel::m68k::CpuKind::M68020:
+    case kernel::m68k::CpuKind::M68030:
+        flush_tlb();
+        break;
+    case kernel::m68k::CpuKind::M68040:
+    case kernel::m68k::CpuKind::M68060:
+        m68040_flush_tlb();
+        break;
+    default:
+        assert(false);
+    }
 }
 
 void apply_page_table(ptable_top_ptr_t page_table)
@@ -278,16 +310,17 @@ void apply_page_table(ptable_top_ptr_t page_table)
     case kernel::m68k::CpuKind::M68020:
     case kernel::m68k::CpuKind::M68030:
         m68k::paging::m68030_apply_page_table(page_table);
+        flush_tlb_kernel();
+        flush_i_d();
         break;
     case kernel::m68k::CpuKind::M68040:
     case kernel::m68k::CpuKind::M68060:
         m68k::paging::m68040_apply_page_table(page_table);
+        flush_tlb_kernel();
         break;
     default:
         assert(false);
     }
-
-    flush_tlb();
 }
 
 } // namespace kernel::paging
