@@ -100,4 +100,12 @@ if (DEFINED ENABLE_ACPI)
   )
 endif()
 
+set(ZSTD_SRC "${CMAKE_CURRENT_SOURCE_DIR}/zstd/zstddeclib.c")
+target_sources(kernel PRIVATE "${ZSTD_SRC}")
+target_include_directories(kernel PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/zstd")
+set_source_files_properties("${ZSTD_SRC}" PROPERTIES
+  COMPILE_DEFINITIONS "ZSTD_LEGACY_SUPPORT=0;ZSTD_STRIP_ERROR_STRINGS;ZSTD_NO_UNUSED_FUNCTIONS"
+  COMPILE_OPTIONS "-Os"
+)
+
 install(TARGETS kernel RUNTIME DESTINATION "/boot")
