@@ -1,4 +1,5 @@
 #include "stack.hh"
+#include <inttypes.h>
 #include <memory/vmm.hh>
 #include <memory/pmm.hh>
 #include <memory/paging.hh>
@@ -30,7 +31,7 @@ Kernel_Stack_Pointer::Kernel_Stack_Pointer()
 
     auto result = map_kernel_pages(paddr, actual_start, stack_size(), arg);
     if (result)
-        panic("Failed to map kernel pages for stack, %i\n", result);
+        panic("Failed to map kernel pages for stack, %" PRId64 "\n", result);
 
     stack = vaddr;
 }

@@ -1,3 +1,4 @@
+#include <inttypes.h>
 #include <sched/sched.hh>
 #include <memory/paging.hh>
 #include <kern_logger/kern_logger.hh>
@@ -406,7 +407,7 @@ bool init_timer_acpi()
         }
         // Mode and polarity don't matter here since it's a PPI
     } else {
-        panic("Kernel in EL%u", current_el);
+        panic("Kernel in EL%" PRIu64, current_el);
     }
 
     return true;
@@ -418,7 +419,7 @@ void init_timer()
     timer_freq   = computeFreqFraction(counter_freq, 1'000'000'000);
     timer_period = computeFreqFraction(1'000'000'000, counter_freq);
 
-    log::serial_logger.printf("Timer frequency: %llu Hz\n", counter_freq);
+    log::serial_logger.printf("Timer frequency: %" PRIu64 " Hz\n", counter_freq);
 
     kernel::time::kernel_timesource = &arm_time_source;
     kernel::time::kernel_local_timer = &arm_generic_timer;
@@ -491,11 +492,11 @@ void init_scheduling_on_bsp()
 
     auto idle = proc::init_idle(i);
     if (idle != 0)
-        panic("Failed to initialize idle task: %i\n", idle);
+        panic("Failed to initialize idle task: %" PRId64 "\n", idle);
 
     auto t = proc::TaskGroup::create_for_task(i->idle_task);
     if (!t.success())
-        panic("Failed to create task group for kernel: %i\n", t.result);
+        panic("Failed to create task group for kernel: %" PRId64 "\n", t.result);
     proc::kernel_tasks = t.val;
 
     i->current_task = i->idle_task;
@@ -527,7 +528,8 @@ extern "C" void enter_ap(sched::CPU_Info *i)
     auto current_el = (mrs<currentel>() >> 2) & 0x3;
 
     if (current_el != boot_el)
-        panic("AP %lx entered with EL%u, expected EL%u", i->mpidr_el1, current_el, boot_el);
+        panic("AP 0x%" PRIx64 " entered with EL%" PRIu64 ", expected EL%u", i->mpidr_el1,
+              current_el, boot_el);
 
     arm::interrupts::do_cpu_interrupts_init();
     enable_timer_interrupt();
@@ -559,11 +561,11 @@ static void prepare_cpu(u64 mpidr)
 
     auto idle = proc::init_idle(i);
     if (idle != 0)
-        panic("Failed to initialize idle task: %i\n", idle);
+        panic("Failed to initialize idle task: %" PRId64 "\n", idle);
 
     assert(proc::kernel_tasks);
     if (auto t = proc::kernel_tasks->atomic_register_task(i->idle_task); t)
-        panic("Failed to add idle task to the kernel process group: %i\n", t);
+        panic("Failed to add idle task to the kernel process group: %" PRId64 "\n", t);
 
     i->current_task = i->idle_task;
 

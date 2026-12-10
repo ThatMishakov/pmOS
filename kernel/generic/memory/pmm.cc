@@ -442,6 +442,7 @@ Page *kernel::pmm::find_page(Page::page_addr_t addr) noexcept
     return nullptr;
 }
 
+#include <inttypes.h>
 #include <kern_logger/kern_logger.hh>
 Page_Descriptor Page_Descriptor::find_page_struct(Page::page_addr_t addr) noexcept
 {
@@ -450,10 +451,10 @@ Page_Descriptor Page_Descriptor::find_page_struct(Page::page_addr_t addr) noexce
         return Page_Descriptor();
 
     if (p->type != Page::PageType::Allocated) [[unlikely]] {
-        log::serial_logger.printf("!!! Page %p at addr %h is not allocated !!!. Type: %i\n", p, addr,
-                             p->type);
+        log::serial_logger.printf("!!! Page %p at addr 0x%" PRIx64 " is not allocated !!!. Type: %i\n",
+                                  p, static_cast<u64>(addr), static_cast<int>(p->type));
         for (size_t i = 0; i < sizeof(Page); i++)
-            log::serial_logger.printf("%h ", ((u8 *)p)[i]);
+            log::serial_logger.printf("%02x ", ((u8 *)p)[i]);
         log::serial_logger.printf("\n");
     }
 

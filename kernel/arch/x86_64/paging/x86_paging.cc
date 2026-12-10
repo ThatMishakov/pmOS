@@ -28,6 +28,7 @@
  */
 
 #include "x86_paging.hh"
+#include <inttypes.h>
 
 #include <assert.h>
 #include <cpus/ipi.hh>
@@ -432,8 +433,8 @@ static void print_pt(u64 addr)
     u64 pml4e        = pdpe >> 9;
     u64 upper        = pml4e >> 9;
 
-    global_logger.printf("Paging indexes %h\'%h\'%h\'%h\'%h\n", upper, pml4e & 0777, pdpe & 0777,
-                         pd_e & 0777, ptable_entry & 0777);
+    global_logger.printf("Paging indexes %" PRIx64 "'%" PRIx64 "'%" PRIx64 "'%" PRIx64 "'%" PRIx64 "\n",
+                         upper, pml4e & 0777, pdpe & 0777, pd_e & 0777, ptable_entry & 0777);
 }
 
 x86_Page_Table::Page_Info x86_Page_Table::get_page_mapping(void *virt_addr) const

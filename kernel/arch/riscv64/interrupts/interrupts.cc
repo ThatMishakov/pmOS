@@ -28,6 +28,7 @@
  */
 
 #include "interrupts.hh"
+#include <inttypes.h>
 
 #include "plic.hh"
 
@@ -88,7 +89,7 @@ void print_stack_trace(Logger &logger) { print_stack_trace_fp(); }
 
 void print_registers(TaskDescriptor *task, Logger &logger)
 {
-    logger.printf("Task %i registers:\n", task->task_id);
+    logger.printf("Task %" PRIu64 " registers:\n", task->task_id);
     logger.printf("  ra 0x%lx\n", task->regs.ra);
     logger.printf("  sp 0x%lx\n", task->regs.sp);
     logger.printf("  gp 0x%lx\n", task->regs.gp);
@@ -143,7 +144,7 @@ void page_fault(u64 addr, u64 scause)
         access_type = Generic_Mem_Region::Writeable;
         break;
     default:
-        panic("Unknown page fault cause %h at addr %h\n", scause, addr);
+        panic("Unknown page fault cause 0x%" PRIx64 " at addr 0x%" PRIx64 "\n", scause, addr);
     }
 
     auto task       = get_cpu_struct()->current_task;
@@ -179,12 +180,12 @@ void page_fault(u64 addr, u64 scause)
         static Spinlock print_lock;
         Auto_Lock_Scope lock(print_lock);
 
-        serial_logger.printf("Warning: Pagefault %h pid %i (%s) rip %h error "
-                             "%h -> %i killing process...\n",
+        serial_logger.printf("Warning: Pagefault %p pid %" PRIu64 " (%s) pc 0x%" PRIx64
+                             " error 0x%" PRIx64 " -> %" PRId64 " killing process...\n",
                              virt_addr, task->task_id, task->name.c_str(), task->regs.pc, scause,
                              result);
-        global_logger.printf("Warning: Pagefault %h pid %i (%s) pc %h error %h "
-                             "-> %i killing process...\n",
+        global_logger.printf("Warning: Pagefault %p pid %" PRIu64 " (%s) pc 0x%" PRIx64
+                             " error 0x%" PRIx64 " -> %" PRId64 " killing process...\n",
                              virt_addr, task->task_id, task->name.c_str(), task->regs.pc, scause,
                              result);
 
@@ -197,7 +198,8 @@ void misaligned_access(u64 addr, u64 )
 {
     auto task = get_cpu_struct()->current_task;
 
-    serial_logger.printf("Misaligned access at %h, task %i (%s)\n", addr, task->task_id, task->name.c_str());
+    serial_logger.printf("Misaligned access at 0x%" PRIx64 ", task %" PRIu64 " (%s)\n", addr,
+                         task->task_id, task->name.c_str());
     print_registers(get_cpu_struct()->current_task, serial_logger);
     task->atomic_kill(128 + SIGSEGV);
 }
@@ -272,11 +274,11 @@ void illegal_instruction(u32 instruction)
     }();
 
     if (result) {
-        serial_logger.printf("Warning: pid %i (%s) pc %h instr 0x%h -> %i "
-                             "killing process...\n",
+        serial_logger.printf("Warning: pid %" PRIu64 " (%s) pc 0x%" PRIx64 " instr 0x%" PRIx32
+                             " -> %" PRId64 " killing process...\n",
                              task->task_id, task->name.c_str(), task->regs.pc, instruction, result);
-        global_logger.printf("Warning: pid %i (%s) pc %h instr 0x%h -> %i "
-                             "killing process...\n",
+        global_logger.printf("Warning: pid %" PRIu64 " (%s) pc 0x%" PRIx64 " instr 0x%" PRIx32
+                             " -> %" PRId64 " killing process...\n",
                              task->task_id, task->name.c_str(), task->regs.pc, instruction, result);
 
         print_registers(task, serial_logger);
@@ -418,8 +420,8 @@ void handle_interrupt()
             break;
 
         default:
-            serial_logger.printf("Unknown interrupt: 0x%x\n", scause);
-            panic("Unknown interrupt: 0x%x", scause);
+            serial_logger.printf("Unknown interrupt: 0x%" PRIx64 "\n", scause);
+            panic("Unknown interrupt: 0x%" PRIx64, scause);
         }
     } else {
         switch (scause) {
@@ -447,8 +449,8 @@ void handle_interrupt()
             misaligned_access(stval, scause);
             break;
         default:
-            serial_logger.printf("Unknown exception: 0x%x\n", scause);
-            panic("Unknown exception: 0x%x", scause);
+            serial_logger.printf("Unknown exception: 0x%" PRIx64 "\n", scause);
+            panic("Unknown exception: 0x%" PRIx64, scause);
         }
     }
 

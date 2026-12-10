@@ -2,6 +2,7 @@
 #if defined(__x86_64__) || defined(__i386__) || defined(__aarch64__)
 
 #include "ultra_protocol.h"
+#include <inttypes.h>
 
 #include <kern_logger/kern_logger.hh>
 #include <memory/mem_object.hh>
@@ -112,7 +113,8 @@ void init_memory(ultra_boot_context *ctx)
     auto &entries           = mem->entries;
     for (unsigned i = 0; i < number_of_entries; ++i) {
         serial_logger.printf(
-            "Memory map entry %d: 0x%lx - 0x%lx, type %lx\n", i, mem->entries[i].physical_address,
+            "Memory map entry %u: 0x%" PRIx64 " - 0x%" PRIx64 ", type %" PRIx64 "\n", i,
+            mem->entries[i].physical_address,
             mem->entries[i].physical_address + mem->entries[i].size, mem->entries[i].type);
     }
 
@@ -157,8 +159,9 @@ void init_memory(ultra_boot_context *ctx)
     if (largest_size == 0) {
         panic("No memory region below 1GB\n");
     }
-    serial_logger.printf("Allocating initial memory from 0x%lx - 0x%lx...\n", temp_alloc_base,
-                         temp_alloc_base + temp_alloc_size);
+    serial_logger.printf("Allocating initial memory from 0x%" PRIx64 " - 0x%" PRIx64 "...\n",
+                         static_cast<u64>(temp_alloc_base),
+                         static_cast<u64>(temp_alloc_base + temp_alloc_size));
 
     #ifdef __i386__
     if (use_pae) {
@@ -396,8 +399,8 @@ void init_modules(ultra_boot_context *ctx)
     ultra_module_info_attribute *t;
     while ((t = next_module())) {
         if (t->type == ULTRA_MODULE_TYPE_FILE) {
-            serial_logger.printf("Ultra module at 0x%lx size %lx, name %s\n", t->address, t->size,
-                                 t->name);
+            serial_logger.printf("Ultra module at 0x%" PRIx64 " size 0x%" PRIx64 ", name %s\n",
+                                 t->address, t->size, t->name);
 
             auto path    = module_path(t->name, 64);
             auto cmdline = module_cmdline(t->name, 64);
@@ -458,8 +461,10 @@ pmos::containers::vector<klib::unique_ptr<load_tag_generic>>
     desc->framebuffer_height = attr->height;
     desc->framebuffer_bpp    = attr->bpp;
 
-    serial_logger.printf("Framebuffer: %dx%d, %d bpp, pitch %d at %lx\n", attr->width, attr->height,
-                         attr->bpp, attr->pitch, attr->physical_address);
+    serial_logger.printf("Framebuffer: %" PRIu32 "x%" PRIu32 ", %" PRIu16 " bpp, pitch %" PRIu32
+                         " at 0x%" PRIx64 "\n",
+                         attr->width, attr->height, attr->bpp, attr->pitch,
+                         attr->physical_address);
 
     switch (attr->format) {
     case ULTRA_FB_FORMAT_RGB888:
@@ -569,7 +574,7 @@ void init_task1(ultra_boot_context *ctx)
 
     auto p = task->atomic_load_elf(object.val, task1->path, tags, group.val);
     if (!p.success() || !p.val)
-        panic("Failed to load task 1: %i", p.result);
+        panic("Failed to load task 1: %" PRId64, p.result);
 }
 
 void init();
@@ -638,7 +643,7 @@ void ultra_main(struct ultra_boot_context *ctx, uint32_t magic)
     early_detect_cpu_features();
 
     auto size = ultra_context_size(ctx);
-    serial_logger.printf("Ultra bootloader context size: %u\n", size);
+    serial_logger.printf("Ultra bootloader context size: %zu\n", size);
 
     auto ptr = (ultra_platform_info_attribute *)find_attribute(ctx, ULTRA_ATTRIBUTE_PLATFORM_INFO);
     if (!ptr)
@@ -711,7 +716,8 @@ void ultra_main(struct ultra_boot_context *ctx, uint32_t magic)
     for (unsigned i = 0; i < ULTRA_MEMORY_MAP_ENTRY_COUNT(mattr->header); i++) {
         if (mattr->entries[i].type == ULTRA_MEMORY_TYPE_LOADER_RECLAIMABLE
             || mattr->entries[i].type == ULTRA_MEMORY_TYPE_KERNEL_STACK) {
-            serial_logger.printf("Reclaiming memory region 0x%lx - 0x%lx\n", mattr->entries[i].physical_address,
+            serial_logger.printf("Reclaiming memory region 0x%" PRIx64 " - 0x%" PRIx64 "\n",
+                                 mattr->entries[i].physical_address,
                                  mattr->entries[i].physical_address + mattr->entries[i].size);
             pmm::free_memory_for_kernel(mattr->entries[i].physical_address, mattr->entries[i].size / PAGE_SIZE);            
         }

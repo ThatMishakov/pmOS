@@ -26,6 +26,7 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+#include <inttypes.h>
 #include <kernel/attributes.h>
 #include <kernel/block.h>
 #include <kernel/flags.h>
@@ -268,14 +269,14 @@ void syscall_handler()
     // arg2, arg3, arg4, arg5);
     if (task->attr.debug_syscalls) {
         auto current = sched::get_cpu_struct()->current_task;
-        serial_logger.printf("Debug: syscall %h (%i %s) pid %lx (%s)\n", call_n, call_n, syscall_name(call_n),
-                             current->task_id, current->name.c_str());
+        serial_logger.printf("Debug: syscall 0x%x (%u %s) pid %" PRIx64 " (%s)\n", call_n, call_n,
+                             syscall_name(call_n), current->task_id, current->name.c_str());
     }
 
     // TODO: This crashes if the syscall is not implemented
     if (call_n >= syscall_table.size() or syscall_table[call_n] == nullptr) {
-        serial_logger.printf("Debug: syscall %h (%i %s) pid %lx (%s) ", call_n, call_n, syscall_name(call_n),
-                             task->task_id, task->name.c_str());
+        serial_logger.printf("Debug: syscall 0x%x (%u %s) pid %" PRIx64 " (%s) ", call_n, call_n,
+                             syscall_name(call_n), task->task_id, task->name.c_str());
         serial_logger.printf(" -> %i (%s)\n", -ENOTSUP, "syscall not implemented");
         syscall_error(task) = -ENOTSUP;
         return;
@@ -286,8 +287,8 @@ void syscall_handler()
     bool show_errors = false;
 
     if (show_errors && (syscall_error(task) < 0)) {
-        serial_logger.printf("Debug: syscall %i (%s) pid %li (%s) ", call_n, syscall_name(call_n), task->task_id,
-                             task->name.c_str());
+        serial_logger.printf("Debug: syscall %u (%s) pid %" PRIu64 " (%s) ", call_n,
+                             syscall_name(call_n), task->task_id, task->name.c_str());
         int val = syscall_error(task);
         serial_logger.printf(" -> %i (%s)\n", val, "syscall failed");
     }
@@ -648,7 +649,8 @@ void syscall_exit(TaskDescriptor *task)
     ulong arg2 = syscall_arg(task, 1, 0);
 
     if (arg1) {
-        serial_logger.printf("Kernel: syscall exit task %li (%s) arg %li %li\n", task->task_id, task->name.c_str(), arg1, arg2);
+        serial_logger.printf("Kernel: syscall exit task %" PRIu64 " (%s) arg %lu %lu\n",
+                             task->task_id, task->name.c_str(), arg1, arg2);
     }
 
     // serial_logger.printf("syscall exit task %li (%s) arg %x\n", task->task_id,
@@ -1724,7 +1726,7 @@ void syscall_map_mem_object(TaskDescriptor *current_task)
     ulong ptr = syscall_arg(current_task, 0, 0);
     auto result = copy_from_user((char *)&params, (const char *)ptr, sizeof(params));
     if (!result.success()) {
-        serial_logger.printf("Result %lx\n", result.result);
+        serial_logger.printf("Result %" PRId64 "\n", result.result);
         syscall_error(current_task) = result.result;
         return;
     }

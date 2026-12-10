@@ -75,8 +75,6 @@ template<class T> struct ReturnStr {
 
 template<typename T> ReturnStr<T> Success(T r) { return ReturnStr<T>::success(std::move(r)); }
 
-extern "C" void t_print_bochs(const char *str, ...);
-
 class Spinlock_base
 {
 private:

@@ -1,4 +1,5 @@
 #include "plic.hh"
+#include <inttypes.h>
 
 #include <dtb/dtb.hh>
 #include <interrupts/interrupt_handler.hh>
@@ -146,7 +147,8 @@ bool dtb_init_plic()
     const u64 base       = reg.a;
     const u64 size       = reg.b;
     const auto virt_base = map_plic(base, size);
-    serial_logger.printf("Mapping PLIC at %x size %x -> %x\n", base, size, virt_base);
+    serial_logger.printf("Mapping PLIC at 0x%" PRIx64 " size 0x%" PRIx64 " -> %p\n", base, size,
+                         virt_base);
 
     system_plic.virt_base   = reinterpret_cast<volatile u32 *>(virt_base);
     system_plic.hardware_id = 0;
@@ -177,10 +179,11 @@ void init_plic()
     }
 
     // Print debug information
-    serial_logger.printf("PLIC: base: 0x%lx, size: 0x%lx, virt_base: 0x%lx, hardware_id: %d, "
-                         "gsi_base: %d, external_interrupt_sources: %d, plic_id: %d, "
-                         "max_priority: %d\n",
-                         0, 0, (u64)system_plic.virt_base, system_plic.hardware_id,
+    serial_logger.printf("PLIC: base: 0x%" PRIx64 ", size: 0x%" PRIx64 ", virt_base: %p, "
+                         "hardware_id: %" PRIu64 ", gsi_base: %" PRIu32
+                         ", external_interrupt_sources: %" PRIu32 ", plic_id: %" PRIu32
+                         ", max_priority: %" PRIu32 "\n",
+                         (u64)0, (u64)0, system_plic.virt_base, system_plic.hardware_id,
                          system_plic.gsi_base, system_plic.external_interrupt_sources,
                          system_plic.plic_id, system_plic.max_priority);
 }

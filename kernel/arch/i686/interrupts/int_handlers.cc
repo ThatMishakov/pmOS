@@ -1,4 +1,5 @@
 #include "gdt.hh"
+#include <inttypes.h>
 
 #include <kern_logger/kern_logger.hh>
 #include <paging/x86_paging.hh>
@@ -65,18 +66,18 @@ struct kernel_registers_context {
 static void print_kernel_registers(kernel_registers_context *c, u32 error_code)
 {
     serial_logger.printf("Kernel registers:\n");
-    serial_logger.printf("  %eax: 0x%x\n"
-                         "  %ebx: 0x%x\n"
-                         "  %ecx: 0x%x\n"
-                         "  %edx: 0x%x\n"
-                         "  %esp: 0x%x\n"
-                         "  %ebp: 0x%x\n"
-                         "  %esi: 0x%x\n"
-                         "  %edi: 0x%x\n"
-                         "  error_code: 0x%x\n"
-                         "  eip: 0x%x\n"
-                         "  cs: 0x%x\n"
-                         "  eflags: 0x%x\n",
+    serial_logger.printf("  %%eax: 0x%" PRIx32 "\n"
+                         "  %%ebx: 0x%" PRIx32 "\n"
+                         "  %%ecx: 0x%" PRIx32 "\n"
+                         "  %%edx: 0x%" PRIx32 "\n"
+                         "  %%esp: 0x%" PRIx32 "\n"
+                         "  %%ebp: 0x%" PRIx32 "\n"
+                         "  %%esi: 0x%" PRIx32 "\n"
+                         "  %%edi: 0x%" PRIx32 "\n"
+                         "  error_code: 0x%" PRIx32 "\n"
+                         "  eip: 0x%" PRIx32 "\n"
+                         "  cs: 0x%" PRIx32 "\n"
+                         "  eflags: 0x%" PRIx32 "\n",
                          c->eax, c->ebx, c->ecx + 16, c->edx, c->esp, c->ebp, c->esi, c->edi,
                          error_code, c->eip, c->cs, c->eflags);
 }
@@ -86,20 +87,20 @@ void print_registers(const kernel::proc::TaskDescriptor *task, Logger &logger)
     assert(task);
     const auto &regs = task->regs;
 
-    logger.printf("Registers for task %i (%s)\n", task->task_id, task->name.c_str());
-    logger.printf(" => %%eax: 0x%x\n", regs.eax);
-    logger.printf(" => %%ebx: 0x%x\n", regs.ebx);
-    logger.printf(" => %%ecx: 0x%x\n", regs.ecx);
-    logger.printf(" => %%edx: 0x%x\n", regs.edx);
-    logger.printf(" => %%esp: 0x%x\n", regs.esp);
-    logger.printf(" => %%ebp: 0x%x\n", regs.ebp);
-    logger.printf(" => %%esi: 0x%x\n", regs.esi);
-    logger.printf(" => %%edi: 0x%x\n", regs.edi);
-    logger.printf(" => %%eip: 0x%x\n", regs.eip);
-    logger.printf(" => %%eflags: 0x%x\n", regs.eflags);
-    logger.printf(" => %%cs: 0x%x\n", regs.cs);
-    logger.printf(" => %%fs: 0x%x\n", regs.fs);
-    logger.printf(" => %%gs: 0x%x\n", regs.gs);    
+    logger.printf("Registers for task %" PRIu64 " (%s)\n", task->task_id, task->name.c_str());
+    logger.printf(" => %%eax: 0x%lx\n", regs.eax);
+    logger.printf(" => %%ebx: 0x%lx\n", regs.ebx);
+    logger.printf(" => %%ecx: 0x%lx\n", regs.ecx);
+    logger.printf(" => %%edx: 0x%lx\n", regs.edx);
+    logger.printf(" => %%esp: 0x%lx\n", regs.esp);
+    logger.printf(" => %%ebp: 0x%lx\n", regs.ebp);
+    logger.printf(" => %%esi: 0x%lx\n", regs.esi);
+    logger.printf(" => %%edi: 0x%lx\n", regs.edi);
+    logger.printf(" => %%eip: 0x%lx\n", regs.eip);
+    logger.printf(" => %%eflags: 0x%lx\n", regs.eflags);
+    logger.printf(" => %%cs: 0x%lx\n", regs.cs);
+    logger.printf(" => %%fs: 0x%lx\n", regs.fs);
+    logger.printf(" => %%gs: 0x%lx\n", regs.gs);    
 }
 
 namespace kernel::ia32::paging
@@ -141,7 +142,7 @@ extern "C" void page_fault_handler(kernel_registers_context *ctx, u32 err)
             return;
         }
 
-        serial_logger.printf("Kernel page fault at 0x%x\n", virtual_addr);
+        serial_logger.printf("Kernel page fault at %p\n", virtual_addr);
         print_kernel_registers(ctx, err);
 
         print_stack_trace(serial_logger, (stack_frame *)ctx->ebp);
@@ -182,12 +183,12 @@ extern "C" void page_fault_handler(kernel_registers_context *ctx, u32 err)
     }();
 
     if (result) {
-        serial_logger.printf("Debug: Pagefault %x pid %li (%s) rip %x error %x returned "
-                             "error %li\n",
+        serial_logger.printf("Debug: Pagefault %p pid %" PRIu64 " (%s) rip 0x%lx error 0x%" PRIx32
+                             " returned error %" PRId64 "\n",
                              virtual_addr, task->task_id, task->name.c_str(),
                              task->regs.program_counter(), err, result);
-        global_logger.printf("Warning: Pagefault %h pid %li (%s) rip %x error "
-                             "%x -> %i killing process...\n",
+        global_logger.printf("Warning: Pagefault %p pid %" PRIu64 " (%s) rip 0x%lx error "
+                             "0x%" PRIx32 " -> %" PRId64 " killing process...\n",
                              virtual_addr, task->task_id, task->name.c_str(),
                              task->regs.program_counter(), err, result);
 
@@ -204,17 +205,17 @@ extern "C" void general_protection_fault_handler(kernel_registers_context *ctx, 
 {
     if (ctx) {
         print_kernel_registers(ctx, err);
-        panic("Kernel general protection fault error 0x%x", err);
+        panic("Kernel general protection fault error 0x%" PRIx32, err);
     }
 
     auto task = get_cpu_struct()->current_task;
-    serial_logger.printf("!!! General Protection Fault (GP) error (segment) 0x%x "
-                         "PID %li (%s) RIP %h CS %h... Killing the process\n",
+    serial_logger.printf("!!! General Protection Fault (GP) error (segment) 0x%" PRIx32 " "
+                         "PID %" PRIu64 " (%s) RIP 0x%lx CS 0x%lx... Killing the process\n",
                          err, task->task_id, task->name.c_str(), task->regs.program_counter(),
                          task->regs.cs);
     // print_registers(get_cpu_struct()->current_task, serial_logger);
-    global_logger.printf("!!! General Protection Fault (GP) error (segment) 0x%x "
-                         "PID %li (%s) RIP %h CS %h... Killing the process\n",
+    global_logger.printf("!!! General Protection Fault (GP) error (segment) 0x%" PRIx32 " "
+                         "PID %" PRIu64 " (%s) RIP 0x%lx CS 0x%lx... Killing the process\n",
                          err, task->task_id, task->name.c_str(), task->regs.program_counter(),
                          task->regs.cs);
     task->atomic_kill(128 + SIGSEGV);

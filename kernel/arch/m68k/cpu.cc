@@ -1,4 +1,5 @@
 #include "cpu.hh"
+#include <inttypes.h>
 #include <array>
 #include <types.hh>
 #include <utils.hh>
@@ -102,11 +103,11 @@ void init_scheduling_on_bsp()
 
     auto idle = proc::init_idle(i);
     if (idle != 0)
-        panic("Failed to initialize idle task: %i\n", idle);
+        panic("Failed to initialize idle task: %" PRId64 "\n", idle);
 
     auto t = proc::TaskGroup::create_for_task(i->idle_task);
     if (!t.success())
-        panic("Failed to create task group for kernel: %i\n", t.result);
+        panic("Failed to create task group for kernel: %" PRId64 "\n", t.result);
     proc::kernel_tasks = t.val;
 
     i->current_task = i->idle_task;

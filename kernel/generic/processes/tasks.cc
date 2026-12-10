@@ -27,6 +27,7 @@
  */
 
 #include "tasks.hh"
+#include <inttypes.h>
 
 #include "idle.hh"
 #include "syscalls.hh"
@@ -413,7 +414,7 @@ ReturnStr<
             return {};
 
         if (header.e_phentsize != sizeof(pheader)) {
-            log::serial_logger.printf("Kernel: ELF program header size mismatch: %x, expected %x\n", header.e_phentsize, sizeof(pheader));
+            log::serial_logger.printf("Kernel: ELF program header size mismatch: %x, expected %zx\n", header.e_phentsize, sizeof(pheader));
             return Error(-ENOEXEC);
         }
 
@@ -513,7 +514,7 @@ ReturnStr<
             return r.propagate();
 
         if (header.e_phentsize != sizeof(pheader)) {
-            log::serial_logger.printf("Kernel: ELF program header size mismatch: %x, expected %x\n", header.e_phentsize, sizeof(pheader));
+            log::serial_logger.printf("Kernel: ELF program header size mismatch: %x, expected %zx\n", header.e_phentsize, sizeof(pheader));
             return Error(-ENOEXEC);
         }
 
@@ -624,7 +625,7 @@ ReturnStr<bool>
 
     auto r = load_elf_into_memory(elf_obj);
     if (!r.success()) {
-        log::serial_logger.printf("atomic_load_elf error -> %d\n", r.error);
+        log::serial_logger.printf("atomic_load_elf error -> %" PRId64 "\n", r.result);
         return r.propagate();
     }
 

@@ -40,6 +40,7 @@
 
 #include <assert.h>
 #include <errno.h>
+#include <kern_logger/kern_logger.hh>
 #include <pmos/containers/intrusive_list.hh>
 #include <types.hh>
 
@@ -324,7 +325,7 @@ template<int Q, int M> void *VirtMem<Q, M>::virtmem_alloc_aligned(u64 npages, u6
         wanted_mask = mask & virtmem_freelist_bitmap;
     }
 
-    t_print_bochs("No segment of wanted size and alignment is available\n");
+    log::serial_logger.printf("No segment of wanted size and alignment is available\n");
 
     // No segment of wanted size and alignment is available
     return nullptr;

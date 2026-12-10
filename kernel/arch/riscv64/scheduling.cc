@@ -27,6 +27,7 @@
  * POSSIBILITY OF SUCH DAMAGE.
  */
 
+#include <inttypes.h>
 #include <uacpi/tables.h>
 #include <uacpi/acpi.h>
 #include <cpus/floating_point.hh>
@@ -112,8 +113,8 @@ void initialize_timer()
             return;
         }
 
-        global_logger.printf("[Kernel] Info: time base frequency: %i\n", time_base_frequency);
-        serial_logger.printf("Info: time base frequency: %i\n", time_base_frequency);
+        global_logger.printf("[Kernel] Info: time base frequency: %" PRIu64 "\n", time_base_frequency);
+        serial_logger.printf("Info: time base frequency: %" PRIu64 "\n", time_base_frequency);
 
         set_timer_frequency(time_base_frequency);
     }
@@ -164,13 +165,13 @@ ReturnStr<u32> dtb_get_hart_rtnic_id(u64 hart_id)
 
     auto cpu = find_cpu(hart_id);
     if (cpu == nullptr) {
-        serial_logger.printf("Could not find CPU DTB node for hart id %i\n", hart_id);
+        serial_logger.printf("Could not find CPU DTB node for hart id %" PRIu64 "\n", hart_id);
         return {-ENOTSUP, 0};
     }
 
     auto intc = dtb_find_child(cpu, "interrupt-controller");
     if (intc == nullptr) {
-        serial_logger.printf("Could not find interrupt-controller node for hart id %i\n", hart_id);
+        serial_logger.printf("Could not find interrupt-controller node for hart id %" PRIu64 "\n", hart_id);
         return {-ENOTSUP, 0};
     }
 
@@ -187,7 +188,7 @@ ReturnStr<u32> dtb_get_hart_rtnic_id(u64 hart_id)
     auto plic = dtb_get_plic_node();
 
     if (plic == nullptr) {
-        serial_logger.printf("Could not find PLIC node for hart id %i\n", hart_id);
+        serial_logger.printf("Could not find PLIC node for hart id %" PRIu64 "\n", hart_id);
         return {-ENOTSUP, 0};
     }
 
@@ -202,7 +203,7 @@ ReturnStr<u32> dtb_get_hart_rtnic_id(u64 hart_id)
     if (cells != 1) {
         // cells > 1 might be right, but I have no idea what its meaning would
         // be
-        serial_logger.printf("Unexpected #interrupt-cells value: %i (wanted 1)\n", cells);
+        serial_logger.printf("Unexpected #interrupt-cells value: %zu (wanted 1)\n", cells);
         return {-ENOTSUP, 0};
     }
 
@@ -342,13 +343,13 @@ ReturnStr<klib::string> dtb_get_isa_string(u64 hart_id)
 
     auto cpu = find_cpu(hart_id);
     if (cpu == nullptr) {
-        serial_logger.printf("Could not find CPU DTB node for hart id %i\n", hart_id);
+        serial_logger.printf("Could not find CPU DTB node for hart id %" PRIu64 "\n", hart_id);
         return {-ENOTSUP, {}};
     }
 
     auto prop = dtb_find_prop(cpu, "riscv,isa");
     if (prop == nullptr) {
-        serial_logger.printf("Could not find ISA string property for hart id %i\n", hart_id);
+        serial_logger.printf("Could not find ISA string property for hart id %" PRIu64 "\n", hart_id);
         return {-ENOTSUP, {}};
     }
 
@@ -446,7 +447,7 @@ void init_scheduling(u64 hart_id)
     // Set EIC ID
     auto e = get_hart_rtnic_id(hart_id);
     if (e.result != 0) {
-        serial_logger.printf("Could not get EIC ID: %i\n", e.result);
+        serial_logger.printf("Could not get EIC ID: %" PRId64 "\n", e.result);
     } else {
         i->eic_id = e.val;
         // global_logger.printf("[Kernel] EIC ID: %i\n", i->eic_id);
@@ -464,11 +465,11 @@ void init_scheduling(u64 hart_id)
 
     auto idle = init_idle(i);
     if (idle != 0)
-        panic("Failed to initialize idle task: %i\n", idle);
+        panic("Failed to initialize idle task: %" PRId64 "\n", idle);
 
     auto t = proc::TaskGroup::create_for_task(i->idle_task);
     if (!t.success())
-        panic("Failed to create task group for kernel: %i\n", t.result);
+        panic("Failed to create task group for kernel: %" PRId64 "\n", t.result);
     proc::kernel_tasks = t.val;
 
     i->current_task = i->idle_task;
@@ -512,7 +513,7 @@ CPU_Info *prepare_cpu(u64 hart_id)
 
     auto e = get_hart_rtnic_id(hart_id);
     if (e.result != 0) {
-        serial_logger.printf("Could not get EIC ID: %i\n", e.result);
+        serial_logger.printf("Could not get EIC ID: %" PRId64 "\n", e.result);
     } else {
         i->eic_id = e.val;
         // global_logger.printf("[Kernel] EIC ID: %i\n", i->eic_id);
@@ -521,11 +522,11 @@ CPU_Info *prepare_cpu(u64 hart_id)
 
     auto idle = init_idle(i);
     if (idle != 0)
-        panic("Failed to initialize idle task: %i\n", idle);
+        panic("Failed to initialize idle task: %" PRId64 "\n", idle);
 
     assert(proc::kernel_tasks);
     if (auto t = proc::kernel_tasks->atomic_register_task(i->idle_task); t)
-        panic("Failed to add idle task to the kernel process group: %i\n", t);
+        panic("Failed to add idle task to the kernel process group: %" PRId64 "\n", t);
 
     i->current_task = i->idle_task;
     
@@ -646,7 +647,7 @@ pmos::containers::vector<u64> initialize_cpus(const pmos::containers::vector<u64
 
         auto e = get_hart_rtnic_id(hart_id);
         if (e.result != 0) {
-            serial_logger.printf("Could not get EIC ID: %i\n", e.result);
+            serial_logger.printf("Could not get EIC ID: %" PRId64 "\n", e.result);
         } else {
             i->eic_id = e.val;
             // global_logger.printf("[Kernel] EIC ID: %i\n", i->eic_id);
@@ -655,11 +656,11 @@ pmos::containers::vector<u64> initialize_cpus(const pmos::containers::vector<u64
 
         auto idle = init_idle(i);
         if (idle != 0)
-            panic("Failed to initialize idle task: %i\n", idle);
+            panic("Failed to initialize idle task: %" PRId64 "\n", idle);
 
         assert(proc::kernel_tasks);
         if (auto t = proc::kernel_tasks->atomic_register_task(i->idle_task); t)
-            panic("Failed to add idle task to the kernel process group: %i\n", t);
+            panic("Failed to add idle task to the kernel process group: %" PRId64 "\n", t);
 
         i->current_task = i->idle_task;
 
@@ -695,11 +696,11 @@ extern "C" void bootstrap_entry(u64 hart_id, CPU_Info *i)
     // start_timer(10 /* ms */);
     reschedule();
 
-    serial_logger.printf("CPU %i (hart %i) initialized!\n", i->cpu_id, i->hart_id);
+    serial_logger.printf("CPU %u (hart %" PRIu64 ") initialized!\n", i->cpu_id, i->hart_id);
 
     __atomic_add_fetch(&booted_cpus, 1, __ATOMIC_SEQ_CST);
 
-    serial_logger.printf("CPU %i (hart %i) entering userspace/idle...\n", i->cpu_id, i->hart_id);
+    serial_logger.printf("CPU %u (hart %" PRIu64 ") entering userspace/idle...\n", i->cpu_id, i->hart_id);
 }
 
 bool TaskDescriptor::is_kernel_task() const { return is_system; }

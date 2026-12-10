@@ -43,8 +43,6 @@ void int_to_string(i64 n, u8 base, char *str, int &length);
 
 void uint_to_string(u64 n, u8 base, char *str, int &length);
 
-extern "C" void t_print_bochs(const char *str, ...);
-
 namespace klib
 {
 class string;
@@ -53,7 +51,7 @@ void term_write(const klib::string &);
 
 extern "C" size_t strlen(const char *str);
 
-extern "C" int printf(const char *str, ...);
+extern "C" __attribute__((format(printf, 1, 2))) int printf(const char *str, ...);
 
 extern "C" void *memcpy(void *to, const void *from, size_t size);
 extern "C" void *memset(void *str, int c, size_t n);
@@ -87,7 +85,7 @@ template<class A> const A &min(const A &a, const A &b) noexcept { return a < b ?
 
 void print_stack_trace(kernel::log::Logger &logger);
 
-void panic(const char *msg, ...);
+__attribute__((format(printf, 1, 2))) void panic(const char *msg, ...);
 
 // Taken from
 // https://github.com/managarm/managarm/blob/master/kernel/thor/generic/thor-internal/util.hpp#L14

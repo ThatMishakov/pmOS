@@ -45,14 +45,14 @@ struct Logger {
 
     /// C standart library-like printf, which prints to the logger. Locks logger_lock for thread
     /// safety.
-    void printf(const char *format, ...);
+    __attribute__((format(printf, 2, 3))) void printf(const char *format, ...);
 
     /// C standart library-like vprintf, which prints to the logger. Locks logger_lock for thread
     /// safety.
-    void vprintf(const char *format, va_list list);
+    __attribute__((format(printf, 2, 0))) void vprintf(const char *format, va_list list);
 
-    void printf_nolock(const char *format, ...);
-    void vprintf_nolock(const char *format, va_list list);
+    __attribute__((format(printf, 2, 3))) void printf_nolock(const char *format, ...);
+    __attribute__((format(printf, 2, 0))) void vprintf_nolock(const char *format, va_list list);
 
     void log(const klib::string &s);
     void log(const char *s, size_t size);

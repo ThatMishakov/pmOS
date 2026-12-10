@@ -1,4 +1,5 @@
 #include "gicv3.hh"
+#include <inttypes.h>
 #include "interrupts.hh"
 #include <utils.hh>
 #include <uacpi/tables.h>
@@ -119,7 +120,8 @@ u32 *gic_map(u64 phys_addr, size_t size)
 
     auto addr = vmm::kernel_space_allocator.virtmem_alloc(size / PAGE_SIZE);
     if (!addr)
-        panic("Failed to allocate virtual memory window for GICD, phys_addr %lx size %x", phys_addr, size);
+        panic("Failed to allocate virtual memory window for GICD, phys_addr 0x%" PRIx64 " size 0x%zx",
+              phys_addr, size);
 
     const paging::Page_Table_Arguments arg = {
         .readable           = true,
@@ -157,7 +159,9 @@ acpi_entry_hdr *get_madt_entry(acpi_madt *madt, u8 type, int idx)
 
 void enumerate_redistributors(u64 phys_base, size_t size)
 {
-    log::serial_logger.printf("[Kernel] Info: Enumerating GICR at physical address 0x%lx with size %x\n", phys_base, size);
+    log::serial_logger.printf("[Kernel] Info: Enumerating GICR at physical address 0x%" PRIx64
+                              " with size 0x%zx\n",
+                              phys_base, size);
 
     while (size > 0) {
         GICR r;

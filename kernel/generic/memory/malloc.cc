@@ -51,7 +51,7 @@ extern "C" int munmap(void *addr, size_t length)
     (void)addr;
     (void)length;
 
-    kernel::log::serial_logger.printf("Info: munmap(%p, %x)\n", addr, length);
+    kernel::log::serial_logger.printf("Info: munmap(%p, %zx)\n", addr, length);
 
     return -1;
     // Can be implemented easilly, but not supported for now

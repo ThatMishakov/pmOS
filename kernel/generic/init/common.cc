@@ -1,3 +1,4 @@
+#include <inttypes.h>
 #include <types.hh>
 #include <kern_logger/kern_logger.hh>
 #include <messaging/rights.hh>
@@ -118,7 +119,7 @@ klib::unique_ptr<load_tag_generic> construct_load_tag_for_modules(kernel::proc::
 
     desc->modules_count = modules.size();
 
-    serial_logger.printf("Constructing load tag for %u modules\n", desc->modules_count);
+    serial_logger.printf("Constructing load tag for %" PRIu64 " modules\n", desc->modules_count);
     // Fill in the tags
     for (size_t i = 0; i < modules.size(); i++) {
         auto &mod         = modules[i];

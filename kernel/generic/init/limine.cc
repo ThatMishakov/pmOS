@@ -31,6 +31,7 @@
 
 
 #include "limine.h"
+#include <inttypes.h>
 
 #include "../memory/paging.hh"
 #include "../memory/pmm.hh"
@@ -209,13 +210,15 @@ void construct_paging()
         }
 
         // Print memory map
-        serial_logger.printf(" Memory map region %li: 0x%lh - 0x%lh, type %li\n", i,
-                             resp.entries[i]->base, resp.entries[i]->base + resp.entries[i]->length,
+        serial_logger.printf(" Memory map region %" PRIu64 ": 0x%" PRIx64 " - 0x%" PRIx64
+                             ", type %" PRIu64 "\n",
+                             i, resp.entries[i]->base,
+                             resp.entries[i]->base + resp.entries[i]->length,
                              resp.entries[i]->type);
     }
 
-    serial_logger.printf("Found the largest memory region at 0x%lh, size 0x%lh\n", temp_alloc_base,
-                         temp_alloc_size);
+    serial_logger.printf("Found the largest memory region at 0x%" PRIx64 ", size 0x%" PRIx64 "\n",
+                         static_cast<u64>(temp_alloc_base), static_cast<u64>(temp_alloc_size));
 
     serial_logger.printf("Initializing paging...\n");
 
@@ -589,7 +592,7 @@ void init_task1()
 
     auto p = task->atomic_load_elf(object.val, task1->path, tags, group.val);
     if (!p.success() || !p.val)
-        panic("Failed to load task 1: %i", p.result);
+        panic("Failed to load task 1: %" PRId64, p.result);
 }
 
 [[gnu::used, gnu::aligned(8)]] limine_rsdp_request rsdp_request = {
@@ -616,7 +619,7 @@ void init_acpi()
     }
 
     u64 addr = (ulong)resp.address - hhdm_offset;
-    serial_logger.printf("RSDP found at 0x%x\n", addr);
+    serial_logger.printf("RSDP found at 0x%" PRIx64 "\n", addr);
    
     init_acpi(addr);
 #endif
@@ -644,7 +647,7 @@ void init_dtb()
     copy_from_phys((ulong)dtb_request.response - hhdm_offset, &resp, sizeof(resp));
 
     phys_addr_t addr = (phys_addr_t)resp.dtb_ptr - hhdm_offset;
-    serial_logger.printf("DTB found at 0x%x\n", addr);
+    serial_logger.printf("DTB found at 0x%" PRIx64 "\n", static_cast<u64>(addr));
 
     init_dtb(addr);
 }
@@ -679,7 +682,7 @@ void limine_main()
     early_detect_cpu_features();
 
     serial_logger.printf("Hello from pmOS kernel! Booted by limine protocol...\n");
-    serial_logger.printf("Kernel start: 0x%lh\n", _kernel_start);
+    serial_logger.printf("Kernel start: %p\n", (void *)_kernel_start);
 
     #ifdef __riscv
     if (hartid_request.response)
@@ -732,8 +735,8 @@ void limine_main()
     // Release bootloader-reserved memory
     for (auto r: *limine_memory_regions) {
         if (r.type == LIMINE_MEMMAP_BOOTLOADER_RECLAIMABLE) {
-            serial_logger.printf("Releasing bootloader reclaimable 0x%h - 0x%h\n", r.base,
-                                 r.base + r.length);
+            serial_logger.printf("Releasing bootloader reclaimable 0x%" PRIx64 " - 0x%" PRIx64 "\n",
+                                 r.base, r.base + r.length);
             kernel::pmm::free_memory_for_kernel(r.base, r.length / PAGE_SIZE);
         }
     }

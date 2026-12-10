@@ -27,6 +27,7 @@
  */
 
 #include "task_group.hh"
+#include <inttypes.h>
 
 #include "tasks.hh"
 
@@ -194,8 +195,8 @@ kresult_t TaskGroup::atomic_register_task(TaskDescriptor *task)
                     auto result =
                         ptr->atomic_send_from_system(reinterpret_cast<char *>(&msg), sizeof(msg));
                     if (result) {
-                        log::global_logger.printf("Warning: could not send message to port %i on "
-                                                  "atomic_register_task: %i\n",
+                        log::global_logger.printf("Warning: could not send message to port %" PRIu64
+                                                  " on atomic_register_task: %" PRId64 "\n",
                                                   p.first, result);
                     }
                 }
@@ -243,8 +244,8 @@ kresult_t TaskGroup::atomic_remove_task(TaskDescriptor *task)
                     auto r =
                         ptr->atomic_send_from_system(reinterpret_cast<char *>(&msg), sizeof(msg));
                     if (r) {
-                        log::global_logger.printf("Warning: could not send message to port %i on "
-                                                  "atomic_remove_task: %i\n",
+                        log::global_logger.printf("Warning: could not send message to port %" PRIu64
+                                                  " on atomic_remove_task: %" PRId64 "\n",
                                                   p.first, r);
                     }
                 }
@@ -330,8 +331,8 @@ ReturnStr<u32> TaskGroup::atomic_change_notifier_mask(ipc::Port *port, u32 mask,
             auto result =
                 port->atomic_send_from_system(reinterpret_cast<char *>(&msg), sizeof(msg));
             if (result) {
-                log::global_logger.printf("Warning: could not send message to port %i on "
-                                          "atomic_change_notifier_mask: %i\n",
+                log::global_logger.printf("Warning: could not send message to port %" PRIu64
+                                          " on atomic_change_notifier_mask: %" PRId64 "\n",
                                           port_id, result);
             }
         }
