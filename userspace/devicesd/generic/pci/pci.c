@@ -62,7 +62,7 @@ void check_bus(struct PCIHostBridge *g, uint8_t bus, struct PCIDevice *parent_br
 
 struct DeviceSearchCtx {
     uint64_t addr;
-    uacpi_namespace_node *out_node;
+    uacpi_namespace_node *out_node, *wildcard_node;
 };
 
 uacpi_iteration_decision find_pci_device(void *param, uacpi_namespace_node *node, uint32_t depth)
@@ -72,12 +72,16 @@ uacpi_iteration_decision find_pci_device(void *param, uacpi_namespace_node *node
     (void)depth;
 
     uacpi_status ret = uacpi_eval_integer(node, "_ADR", UACPI_NULL, &addr);
-    if (ret != UACPI_STATUS_OK && ret != UACPI_STATUS_NOT_FOUND)
+    if (ret != UACPI_STATUS_OK)
         return UACPI_ITERATION_DECISION_CONTINUE;
 
     if (addr == ctx->addr) {
         ctx->out_node = node;
         return UACPI_ITERATION_DECISION_BREAK;
+    }
+
+    if (addr == ((ctx->addr & ~0xFFFFULL) | 0xFFFFULL) && !ctx->wildcard_node) {
+        ctx->wildcard_node = node;
     }
 
     return UACPI_ITERATION_DECISION_CONTINUE;
@@ -89,7 +93,11 @@ void check_function(struct PCIHostBridge *g, uint8_t bus, uint8_t device, uint8_
                     struct PCIDevice *parent_bridge, uacpi_namespace_node *node)
 {
     struct PCIDevicePtr p = {};
-    fill_device(&p, g, bus, device, function);
+    int r = fill_device(&p, g, bus, device, function);
+    if (r) {
+        // fprintf(stderr, "Error: Could not find PCI device %i:%i:%i: %i\n", bus, device, function, r);
+        return;
+    }
     printf("!! PCI group %i bus %i device %i function %i vendor %x device %x", g->group_number, bus,
            device, function, pci_vendor_id(&p), pci_device_id(&p));
     printf("  -> class %x subclass %x function %x\n", pci_class_code(&p), pci_subclass(&p), pci_prog_if(&p));
@@ -117,7 +125,8 @@ void check_function(struct PCIHostBridge *g, uint8_t bus, uint8_t device, uint8_
 
     // Capabilities
     uint16_t cap = pcie_capability_pointer(&p);
-    while (cap) {
+    int i = 0;
+    while (cap && i++ < 48) {
         uint16_t r = pci_read_word(&p, cap);
 
         uint16_t old_cap = cap;
@@ -151,7 +160,7 @@ void check_function(struct PCIHostBridge *g, uint8_t bus, uint8_t device, uint8_
 
             uint16_t r = pci_read_word(&p, old_cap + 2);
             uint8_t v  = r & 0xf;
-            printf("version %i.%i ", v >> 4, v & 0xf);
+            printf("version %u ", v);
 
             uint16_t dd = (r >> 4) & 0x0f;
             printf("device Type %i\n", dd);
@@ -274,15 +283,14 @@ void check_function(struct PCIHostBridge *g, uint8_t bus, uint8_t device, uint8_
 
         struct DeviceSearchCtx ctx = {
             .addr     = d->device << 16 | d->function,
-            .out_node = NULL,
         };
         uacpi_namespace_for_each_child(node, find_pci_device, UACPI_NULL, UACPI_OBJECT_DEVICE_BIT,
-                                        UACPI_MAX_DEPTH_ANY, &ctx);
+                                        1, &ctx);
 
-        if (ctx.out_node) {
-            bus_node = ctx.out_node;
+        if (ctx.out_node || ctx.wildcard_node) {
+            bus_node = ctx.out_node ? ctx.out_node : ctx.wildcard_node;
             uacpi_pci_routing_table *pci_routes;
-            uacpi_status ret = uacpi_get_pci_routing_table(ctx.out_node, &pci_routes);
+            uacpi_status ret = uacpi_get_pci_routing_table(bus_node, &pci_routes);
             if (ret != UACPI_STATUS_OK) {
                 fprintf(stderr, "Warning: Could not get PCI routing for root bridge bus %0x: %i (%s)\n", bus,
                         ret, uacpi_status_to_string(ret));
@@ -303,7 +311,11 @@ void check_device(struct PCIHostBridge *g, uint8_t bus, uint8_t device,
                   struct PCIDevice *parent_bridge, uacpi_namespace_node *parent_node)
 {
     struct PCIDevicePtr p;
-    fill_device(&p, g, bus, device, 0);
+    int r = fill_device(&p, g, bus, device, 0);
+    if (r) {
+        // fprintf(stderr, "Error: Could not find PCI device %i:%i:%i: %i\n", bus, device, 0, r);
+        return;
+    }
     uint16_t vendor_id = pci_vendor_id(&p);
     if (vendor_id == VENDOR_ID_NO_DEVICE)
         return;
@@ -354,16 +366,22 @@ void parse_interrupt_table(struct PCIHostBridge *g, int bus, uacpi_pci_routing_t
         if (entry->source) {
             if (entry->index != 0) {
                 printf("Warning: Unexpected index: %x\n", entry->index);
-                return;
+                continue;
             }
 
             uacpi_resources *resources;
             uacpi_status ret = uacpi_get_current_resources(entry->source, &resources);
             if (ret != UACPI_STATUS_OK) {
                 fprintf(stderr, "Warning: Could not get resources for source: %i\n", ret);
-                return;
+                continue;
             }
 
+            if (resources->length < 1) {
+                uacpi_free_resources(resources);
+                continue;
+            }
+
+            bool valid = false;
             switch (resources->entries[0].type) {
             case UACPI_RESOURCE_TYPE_IRQ: {
                 uacpi_resource_irq *irq = &resources->entries[0].irq;
@@ -377,6 +395,7 @@ void parse_interrupt_table(struct PCIHostBridge *g, int bus, uacpi_pci_routing_t
                     e.level_trigger = false;
                 if (irq->polarity == UACPI_POLARITY_ACTIVE_HIGH)
                     e.active_low = false;
+                valid = true;
             } break;
             case UACPI_RESOURCE_TYPE_EXTENDED_IRQ: {
                 uacpi_resource_extended_irq *irq = &resources->entries[0].extended_irq;
@@ -390,6 +409,7 @@ void parse_interrupt_table(struct PCIHostBridge *g, int bus, uacpi_pci_routing_t
                     e.level_trigger = false;
                 if (irq->polarity == UACPI_POLARITY_ACTIVE_HIGH)
                     e.active_low = false;
+                valid = true;
             } break;
             default:
                 fprintf(stderr, "Warning: Unexpected resource type: %i\n",
@@ -398,6 +418,9 @@ void parse_interrupt_table(struct PCIHostBridge *g, int bus, uacpi_pci_routing_t
             }
 
             uacpi_free_resources(resources);
+        
+            if (!valid)
+                continue;
         }
 
         // printf("PCI interrupt: BUS %#x DEVICE %#x PIN %#x GSI %u %s %s\n", e.bus, e.device,
@@ -582,7 +605,7 @@ static void pci_setup_ecam(struct PCIHostBridge *b, uacpi_namespace_node *node)
             return;
         }
         // printf("ECAM %lx %lx\n", t.virt_addr, phys_end - phys_start);
-        void *ptr = (char *)t.virt_addr + (ecam_base_0 % page_size) - (start - ecam_base_0);
+        void *ptr = (char *)t.virt_addr + (start % page_size);
 
         b->ecam.base_addr = ecam_base_0;
         b->ecam.base_ptr  = ptr;
@@ -790,10 +813,11 @@ void acpi_pci_init()
     publish_pci_devices();
 }
 
-struct PCIHostBridge *pci_host_bridge_find(unsigned group_number)
+struct PCIHostBridge *pci_host_bridge_find(unsigned group_number, uint8_t bus)
 {
     for (struct PCIHostBridge *g = bridges; g; g = g->next) {
-        if (g->group_number == group_number)
+        if (g->group_number == group_number &&
+            bus >= g->start_bus_number && bus <= g->end_bus_number)
             return g;
     }
 
@@ -1075,12 +1099,12 @@ void request_pci_device_gsi(Message_Descriptor *desc, IPC_Request_PCI_Device_GSI
         };
 
         auto result = send_message_right(reply_right, 0, &reply, sizeof(reply), NULL, SEND_MESSAGE_DELETE_RIGHT);
-        if (!result.result)
+        if (result.result)
             delete_right(reply_right);
         return;
     }
 
-    struct PCIHostBridge *g = pci_host_bridge_find(device->group);
+    struct PCIHostBridge *g = pci_host_bridge_find(device->group, device->bus);
     if (!g) {
         IPC_Request_PCI_Device_GSI_Reply reply = {
             .type   = IPC_Request_PCI_Device_GSI_Reply_NUM,
@@ -1159,7 +1183,7 @@ static void handle_get_resource(Message_Descriptor *desc, void *msg_buff, struct
         goto end;
     }
 
-    struct PCIHostBridge *g = pci_host_bridge_find(device->group);
+    struct PCIHostBridge *g = pci_host_bridge_find(device->group, device->bus);
     if (!g) {
         reply.result = -ENOENT;
         goto end;
@@ -1297,7 +1321,7 @@ void request_pci_interrupt(Message_Descriptor *msg, IPC_Request_Interrupt *desc,
         goto end;
     }
 
-    struct PCIHostBridge *g = pci_host_bridge_find(device->group);
+    struct PCIHostBridge *g = pci_host_bridge_find(device->group, device->bus);
     if (!g) {
         result = -ENOENT;
         goto end;
@@ -1427,8 +1451,8 @@ void pci_write_word(struct PCIDevicePtr *s, unsigned offset, uint16_t value)
             return;
 
         pthread_mutex_lock(&pci_access_mutex);
-        io_out32(s->io_addr.port, (uint32_t)0x80000000 | s->io_addr.data_offset | offset);
-        io_out16(s->io_addr.port + 4, value);
+        io_out32(s->io_addr.port, (uint32_t)0x80000000 | s->io_addr.data_offset | (offset & ~3U));
+        io_out16(s->io_addr.port + 4 + (offset & 2), value);
         pthread_mutex_unlock(&pci_access_mutex);
         break;
 #endif
@@ -1448,7 +1472,8 @@ int fill_device(struct PCIDevicePtr *s, struct PCIHostBridge *g, uint8_t bus, ui
 
     if (g->has_ecam) {
         void *config_space_virt    = g->ecam.base_ptr;
-        const unsigned long offset = (bus << 20) | (device << 15) | (function << 12);
+        const unsigned long offset =
+            ((unsigned long)(bus - g->start_bus_number) << 20) | (device << 15) | (function << 12);
 
         *s = (struct PCIDevicePtr) {
             .type        = PCIGroupECAM,
@@ -1536,7 +1561,7 @@ uint16_t pci_read_word(struct PCIDevicePtr *s, unsigned offset)
 
 int fill_device_from_device(struct PCIDevicePtr *s, struct PCIDevice *d)
 {
-    struct PCIHostBridge *bridge = pci_host_bridge_find(d->group);
+    struct PCIHostBridge *bridge = pci_host_bridge_find(d->group, d->bus);
     if (!bridge)
         return -ENOENT;
 
@@ -1545,8 +1570,25 @@ int fill_device_from_device(struct PCIDevicePtr *s, struct PCIDevice *d)
 
 void pci_write_byte(struct PCIDevicePtr *s, unsigned offset, uint8_t value)
 {
-    uint32_t reg = pci_read_register(s, offset >> 2);
-    reg &= ~(0xff << ((offset & 0x3) * 8));
-    reg |= (value & 0xff) << ((offset & 0x3) * 8);
-    pci_write_register(s, offset >> 2, reg);
+    assert(s);
+
+    switch (s->type) {
+    case PCIGroupECAM: {
+        uint8_t *ptr = (uint8_t *)((char *)s->ecam_window + offset);
+        pci_mmio_writeb(ptr, value);
+    } break;
+#ifdef PLATFORM_HAS_IO
+    case PCIGroupLegacy:
+        if (offset >= 256)
+            return;
+
+        pthread_mutex_lock(&pci_access_mutex);
+        io_out32(s->io_addr.port, (uint32_t)0x80000000 | s->io_addr.data_offset | (offset & ~3U));
+        io_out8(s->io_addr.port + 4 + (offset & 3), value);
+        pthread_mutex_unlock(&pci_access_mutex);
+        break;
+#endif
+    default:
+        assert(false);
+    }
 }

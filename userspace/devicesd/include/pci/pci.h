@@ -47,8 +47,8 @@ void pci_writel(uint16_t seg, uint8_t bus, uint8_t slot, uint8_t fun, uint16_t o
 
 #define VENDOR_ID_NO_DEVICE 0xFFFF
 
-#define HEADER_TYPE_MASK     0x7f;
-#define HEADER_MULTIFUNCTION 0x80;
+#define HEADER_TYPE_MASK     0x7f
+#define HEADER_MULTIFUNCTION 0x80
 
 struct PCIGroupInterruptEntry {
     uint8_t bus;
@@ -77,7 +77,7 @@ struct PCILegacyDescriptor {
     uint16_t config_data_io;
 };
 
-struct PCIHostBridge *pci_host_bridge_find(unsigned group_number);
+struct PCIHostBridge *pci_host_bridge_find(unsigned group_number, uint8_t bus);
 
 enum PCIBarType {
     PCI_BAR_NONE = 0,
@@ -111,8 +111,8 @@ struct PCIDevice {
     struct PCIDevice *associated_bridge;
     pmos_msgloop_tree_node_t msgloop_node;
 
-    int pcie : 1;
-    int downstream : 1;
+    bool pcie : 1;
+    bool downstream : 1;
 
     // For PCI bridges
     uint8_t secondary_bus;
@@ -176,25 +176,25 @@ uint16_t pci_read_word(struct PCIDevicePtr *s, unsigned offset);
 void pci_write_byte(struct PCIDevicePtr *s, unsigned offset, uint8_t value);
 void pci_write_word(struct PCIDevicePtr *s, unsigned offset, uint16_t value);
 
-inline uint8_t pci_header_type(struct PCIDevicePtr *s)
+static inline uint8_t pci_header_type(struct PCIDevicePtr *s)
 {
     uint8_t r = pci_read_register(s, 0x3) >> 16;
     return r & HEADER_TYPE_MASK;
 }
 
-inline bool pci_multifunction(struct PCIDevicePtr *s)
+static inline bool pci_multifunction(struct PCIDevicePtr *s)
 {
     uint8_t r = pci_read_register(s, 0x3) >> 16;
     return r & HEADER_MULTIFUNCTION;
 }
 
-inline uint32_t pci_vendor_id(struct PCIDevicePtr *s)
+static inline uint32_t pci_vendor_id(struct PCIDevicePtr *s)
 {
     uint32_t r = pci_read_register(s, 0);
     return r & 0xffff;
 }
 
-inline uint32_t pci_device_id(struct PCIDevicePtr *s)
+static inline uint32_t pci_device_id(struct PCIDevicePtr *s)
 {
     uint32_t r = pci_read_register(s, 0);
     return r >> 16;

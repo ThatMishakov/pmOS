@@ -119,7 +119,7 @@ uacpi_status uacpi_kernel_pci_device_open(uacpi_pci_address address, uacpi_handl
         return UACPI_STATUS_OK;
     }
 
-    struct PCIHostBridge *g = pci_host_bridge_find(address.segment);
+    struct PCIHostBridge *g = pci_host_bridge_find(address.segment, address.bus);
     if (g == NULL) {
         return UACPI_STATUS_NOT_FOUND;
     }
