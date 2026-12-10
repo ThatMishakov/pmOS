@@ -330,19 +330,23 @@ kresult_t
     return register_page_table(klib::forward<klib::shared_ptr<paging::Arch_Page_Table>>(table));
 }
 
-#define ELF_ENDIANNESS 1
-
 #ifdef __x86_64__
+#define ELF_ENDIANNESS 1
 #define ELF_INSTR_SET EM_X86_64
 #elif defined(__i386__)
+#define ELF_ENDIANNESS 1
 #define ELF_INSTR_SET EM_386
 #elif defined(__riscv)
+#define ELF_ENDIANNESS 1
 #define ELF_INSTR_SET EM_RISCV
 #elif defined(__loongarch__)
+#define ELF_ENDIANNESS 1
 #define ELF_INSTR_SET EM_LOONGARCH
 #elif defined(__m68k__)
+#define ELF_ENDIANNESS 2
 #define ELF_INSTR_SET EM_68K
 #elif defined(__aarch64__)
+#define ELF_ENDIANNESS 1
 #define ELF_INSTR_SET EM_AARCH64
 #else
 #error "Unsupported architecture"

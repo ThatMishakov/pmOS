@@ -43,19 +43,11 @@ for LIBRARY in ${LIBRARIES:-}; do
     cp -L "$SYSROOT/$LIBRARY" "$OUT_BOOT_DIR/$LIBRARY_FILE"
 done
 
-# Pack as a deterministic POSIX ustar archive under boot/ and compress with zstd
-# Write the tar to a temp file first so zstd embeds the exact uncompressed size in the frame header.
-mkdir -p "$(dirname "$OUTPUT_FILE")"
-TAR_FILE="$STAGE_DIR/initrd.tar"
+CPIO_FILE="$STAGE_DIR/initrd.cpio"
+find "$OUT_BOOT_DIR" -exec touch -d @0 {} +
 (
     cd "$STAGE_DIR"
-    LC_ALL=C tar \
-        --format=ustar \
-        --sort=name \
-        --mtime=@0 \
-        --owner=0 \
-        --group=0 \
-        --numeric-owner \
-        -cf "$TAR_FILE" boot
+    find boot | LC_ALL=C sort | cpio --quiet -o -H newc -R 0:0 --reproducible > "$CPIO_FILE"
 )
-zstd -19 -f -q "$TAR_FILE" -o "$OUTPUT_FILE"
+# zstd -19 -f -q "$CPIO_FILE" -o "$OUTPUT_FILE"
+mv "$CPIO_FILE" "$OUTPUT_FILE"

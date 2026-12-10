@@ -430,6 +430,8 @@ void init_modules(ultra_boot_context *ctx)
                 panic("Failed to add module to modules\n");
         }
     }
+
+    init_initrd();
 }
 
 pmos::containers::vector<klib::unique_ptr<load_tag_generic>>

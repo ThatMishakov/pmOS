@@ -464,6 +464,8 @@ void init_modules()
         serial_logger.printf("Module: %s, cmdline: %s\n", m.path.c_str(), m.cmdline.c_str());
         ::modules.push_back(m);
     }
+
+    init_initrd();
 }
 
 pmos::containers::vector<klib::unique_ptr<load_tag_generic>> construct_load_tag_framebuffer()
