@@ -13,7 +13,7 @@ _limine_entry:
 
     jsr limine_main
 
-    jmp return_from_kernel
-
-    // TODO!!!
 return_from_kernel:
+    ori #0x700, %sr
+    move.l cpu_struct+4(%pc), %sp
+    jmp return_from_user

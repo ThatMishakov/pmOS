@@ -68,11 +68,12 @@ userspace_task:
 
     bsr user_exception_handler
 
+    .globl return_from_user
 return_from_user:
 
     move.l cpu_struct+16(%pc), %a0 | Current task
-    btst.l #13, 68(%a0)
-    beq 1f
+    btst.b #5, 68(%a0)
+    bne 1f
 
     move.l 60(%a0), %a1
     movec   %a1, %usp
