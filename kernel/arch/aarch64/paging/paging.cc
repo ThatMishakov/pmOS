@@ -603,7 +603,7 @@ void flush_tlb()
 
 void flush_page(void *page)
 {
-    auto operand = reinterpret_cast<u64>(page) >> 12;
+    auto operand = (reinterpret_cast<u64>(page) >> 12) & ((1ULL << 44) - 1);
     asm volatile("tlbi vaae1is, %0" :: "r"(operand) : "memory");
 }
 
