@@ -11,6 +11,7 @@ name = "/${NAME}.elf;file"
 [module]
 path = "/${NAME}.yaml"
 name = "/${NAME}.yaml;init-config"
+
 EOF
 }
 
@@ -37,3 +38,9 @@ done
 for LIBRARY in $LIBRARIES; do
     write_library_entry "$FILE" "$LIBRARY" "usr/lib"
 done
+
+cat <<EOF >> "$FILE"
+[module]
+path = "/bootstrapd"
+name = "bootstrapd;bootstrap"
+EOF
