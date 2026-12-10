@@ -1250,6 +1250,32 @@ static int pci_callback(Message_Descriptor *desc, void *msg_buff, pmos_right_t *
     return PMOS_MSGLOOP_CONTINUE;
 }
 
+static void pci_disable_msi_msix(struct PCIDevicePtr *p)
+{
+    uint16_t cap = pcie_capability_pointer(p);
+    for (unsigned i = 0; cap && i < 48; ++i) {
+        uint16_t r = pci_read_word(p, cap);
+        uint8_t id = r & 0xff;
+        uint16_t next = (r >> 8) & 0xfc;
+
+        if (id == 0x05) {
+            // MSI Capability: clear MSI Enable (bit 0)
+            uint16_t ctrl = pci_read_word(p, cap + 2);
+            if (ctrl & 0x0001)
+                pci_write_word(p, cap + 2, ctrl & ~0x0001);
+        } else if (id == 0x11) {
+            // MSI-X Capability: clear MSI-X Enable (bit 15)
+            uint16_t ctrl = pci_read_word(p, cap + 2);
+            if (ctrl & 0x8000)
+                pci_write_word(p, cap + 2, ctrl & ~0x8000);
+        }
+
+        if (next == cap)
+            break;
+        cap = next;
+    }
+}
+
 void request_pci_interrupt(Message_Descriptor *msg, IPC_Request_Interrupt *desc, struct PCIDevice *device, pmos_right_t reply_right)
 {
     IPC_Request_Int_Reply reply;
@@ -1310,6 +1336,9 @@ void request_pci_interrupt(Message_Descriptor *msg, IPC_Request_Interrupt *desc,
         goto end;
     }
     extra.extra_rights[0] = irq_right.right;
+
+    // Disable MSI/MSI-X so legacy INTx can be asserted
+    pci_disable_msi_msix(&p);
 
     // Enable interrupt since there is a handler for it (TODO...)
     auto command = pci_read_word(&p, 0x04);

@@ -90,6 +90,7 @@ constexpr size_t GICR_ISENABLER0_IDX = 0x10100 / sizeof(u32);
 constexpr size_t GICR_ICENABLER0_IDX = 0x10180 / sizeof(u32);
 constexpr size_t GICR_ISPENDR0_IDX = 0x10200 / sizeof(u32);
 constexpr size_t GICR_ICPENDR0_IDX = 0x10280 / sizeof(u32);
+constexpr size_t GICR_IPRIORITYR0_IDX = 0x10400 / sizeof(u32);
 
 u64 gicd_irouter_from(u64 pidr)
 {
@@ -233,6 +234,9 @@ void do_setup()
     auto itlines = itlines_number_normal();
     for (unsigned i = 1; i < itlines; ++i) {
         mmio_writel(gicd_virt_base + GICD_ICENABLER0_IDX + i, 0xffffffff);
+    }
+    for (unsigned i = 8; i < itlines * 8; ++i) {
+        mmio_writel(gicd_virt_base + GICD_IPRIORITYR0_IDX + i, 0xa0a0a0a0);
     }
     gicd_wait_rwp();
 
@@ -413,6 +417,10 @@ void kernel::arm::interrupts::gicv3_do_cpu_interrupts_init()
     auto group_reg = mmio_readl(r.virt_base + GICR_IGROUPR0_IDX);
     group_reg |= mask;
     mmio_writel(r.virt_base + GICR_IGROUPR0_IDX, group_reg);
+
+    for (unsigned i = 0; i < 8; ++i) {
+        mmio_writel(r.virt_base + GICR_IPRIORITYR0_IDX + i, 0xa0a0a0a0);
+    }
 
     gicr_wait_uwp(r.virt_base);
 
