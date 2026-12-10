@@ -6,11 +6,11 @@ write_service_entry() {
     cat <<EOF >> "$FILE"
 [module]
 path = "/${NAME}.elf"
-name = "/${NAME}.elf;file"
+name = "file"
 
 [module]
 path = "/${NAME}.yaml"
-name = "/${NAME}.yaml;init-config"
+name = "init-config"
 
 EOF
 }
@@ -23,7 +23,7 @@ write_library_entry() {
     cat <<EOF >> "$FILE"
 [module]
 path = "/$NAME"
-name = "/$LIBPATH/$NAME;file"
+name = "file"
 
 EOF
 }
@@ -42,5 +42,5 @@ done
 cat <<EOF >> "$FILE"
 [module]
 path = "/bootstrapd"
-name = "bootstrapd;bootstrap"
+name = "bootstrap"
 EOF

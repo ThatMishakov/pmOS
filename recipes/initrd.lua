@@ -13,11 +13,11 @@ return function(c)
         build = c.script([=[
 SYSROOT="$SYSROOT_DIR" \
 LIBRARIES=$LIBRARIES \
-${SOURCE_DIR}/make_initrd.sh "${BUILD_DIR}/initrd.tar.zst" "${BOOT_SERVICES}" "manifest.txt"
+${SOURCE_DIR}/make_initrd.sh "${BUILD_DIR}/initrd.tar" "${BOOT_SERVICES}" "manifest.txt"
         ]=]),
         install = c.script([=[
 mkdir -p "${INSTALL_DIR}/images"
-cp "${BUILD_DIR}/initrd.tar.zst" "${INSTALL_DIR}/images/"
+cp "${BUILD_DIR}/initrd.tar" "${INSTALL_DIR}/images/"
         ]=]),
     }
 end

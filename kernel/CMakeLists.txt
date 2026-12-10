@@ -6,6 +6,8 @@ endif()
 
 project(kernel C CXX ASM)
 
+set (CMAKE_CXX_STANDARD 26)
+
 get_filename_component(ABSPATH "${CMAKE_CURRENT_LIST_FILE}" PATH)
 
 include(arch/arch.cmake)

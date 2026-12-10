@@ -45,6 +45,10 @@ using namespace kernel::sched;
 using namespace kernel::paging;
 using namespace kernel::log;
 
+namespace std {
+    [[noreturn]] void terminate() noexcept { panic("std::terminate called"); }
+}
+
 void int_to_string(i64 n, u8 base, char *str, int &length)
 {
     char temp_str[65];
@@ -163,6 +167,16 @@ void *memcpy(void *__restrict d, const void *__restrict s, size_t n)
     }
 
     return k;
+}
+
+void *memchr(const void *ptr, int ch, size_t count)
+{
+    const unsigned char *p = (const unsigned char *)ptr;
+    for (size_t i = 0; i < count; ++i) {
+        if (p[i] == (unsigned char)ch)
+            return (void *)(p + i);
+    }
+    return nullptr;
 }
 
 void *memmove(void *dest, const void *src, size_t n)

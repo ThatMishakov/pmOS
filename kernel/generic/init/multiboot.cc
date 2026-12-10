@@ -621,6 +621,8 @@ void init_modules(multiboot_info *info)
                 panic("Failed to add module to modules vector");
         }
     }
+
+    init_initrd();
 }
 
 klib::shared_ptr<paging::Mem_Object> rsdp_object;

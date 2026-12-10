@@ -7,6 +7,7 @@
 #include <flanterm_backends/fb.h>
 #include <memory/vmm.hh>
 #include <memory/paging.hh>
+#include <pmos/utility/scope_guard.hh>
 
 using namespace kernel;
 using namespace kernel::log;
@@ -228,4 +229,309 @@ void init_kernel_fb(phys_addr_t fb_phys, unsigned width, unsigned height, unsign
         pitch, red_mask, red_shift, green_mask, green_shift,
         blue_mask, blue_shift, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
         0, 0, 1, 0, 0, 0, 0, true);
+}
+
+struct manifest_entry {
+    std::string_view path;
+    std::string_view name;
+};
+
+static std::string_view trim_ws(std::string_view sv)
+{
+    while (!sv.empty() && (sv.front() == ' ' || sv.front() == '\t' || sv.front() == '\r'))
+        sv.remove_prefix(1);
+    while (!sv.empty() && (sv.back() == ' ' || sv.back() == '\t' || sv.back() == '\r'))
+        sv.remove_suffix(1);
+    return sv;
+}
+
+static std::string_view next_line(std::string_view &text)
+{
+    auto nl = text.find('\n');
+    if (nl == std::string_view::npos) {
+        auto line = text;
+        text = {};
+        return line;
+    }
+    auto line = text.substr(0, nl);
+    text.remove_prefix(nl + 1);
+    return line;
+}
+
+static std::string_view unquote(std::string_view sv)
+{
+    if (sv.size() >= 2 && sv.front() == '"' && sv.back() == '"') {
+        sv.remove_prefix(1);
+        sv.remove_suffix(1);
+    }
+    return sv;
+}
+
+template <typename F>
+static void parse_manifest(std::span<const char> data, F &&on_entry)
+{
+    std::string_view text(data.data(), data.size());
+    manifest_entry cur{};
+    bool in_module = false;
+
+    auto flush = [&]() {
+        if (in_module && !cur.path.empty() && !cur.name.empty())
+            on_entry(cur);
+        cur = {};
+    };
+
+    while (!text.empty()) {
+        auto line = trim_ws(next_line(text));
+        if (line.empty() || line.front() == '#')
+            continue;
+
+        if (line.front() == '[' && line.back() == ']') {
+            flush();
+            in_module = (line == "[module]");
+            continue;
+        }
+
+        if (!in_module)
+            continue;
+
+        auto eq = line.find('=');
+        if (eq == std::string_view::npos)
+            continue;
+
+        auto key = trim_ws(line.substr(0, eq));
+        auto val = unquote(trim_ws(line.substr(eq + 1)));
+
+        if (key == "path")
+            cur.path = val;
+        else if (key == "name")
+            cur.name = val;
+    }
+
+    flush();
+}
+
+struct cpio_header {
+    char c_magic[6];
+    char c_ino[8];
+    char c_mode[8];
+    char c_uid[8];
+    char c_gid[8];
+    char c_nlink[8];
+    char c_mtime[8];
+    char c_filesize[8];
+    char c_devmajor[8];
+    char c_devminor[8];
+    char c_rdevmajor[8];
+    char c_rdevminor[8];
+    char c_namesize[8];
+    char c_check[8];
+};
+constexpr size_t cpio_header_size = 110;
+static_assert(sizeof(cpio_header) == cpio_header_size, "cpio_header size is not 110 bytes");
+
+// Latest GCC/libstdc++ doesn't implement freestanding charconv, cool
+static bool parse_cpio_hex(const char (&field)[8], uint64_t &out)
+{
+    uint64_t val = 0;
+    for (char c : field) {
+        uint64_t digit;
+        if (c >= '0' && c <= '9') {
+            digit = c - '0';
+        } else if (c >= 'a' && c <= 'f') {
+            digit = c - 'a' + 10;
+        } else if (c >= 'A' && c <= 'F') {
+            digit = c - 'A' + 10;
+        } else {
+            return false;
+        }
+        val = (val << 4) | digit;
+    }
+    out = val;
+    return true;
+}
+
+// Avoid inird inside of initrd stuff...
+pmos::containers::vector<boot_module> initrd_modules;
+
+static void parse_initrd_module(const void *ptr, size_t size)
+{
+    pmos::containers::map<std::string_view, std::span<const char>> files;
+
+    while (size >= cpio_header_size) {
+        cpio_header *header = (cpio_header *)ptr;
+        if (memcmp(header->c_magic, "070701", 6) != 0 && memcmp(header->c_magic, "070702", 6) != 0) {
+            serial_logger.printf("Invalid cpio magic: %.*s\n", 6, header->c_magic);
+            return;
+        }
+
+        uint64_t filesize = 0;
+        if (!parse_cpio_hex(header->c_filesize, filesize)) {
+            serial_logger.printf("Failed to parse c_filesize: %.*s\n", 8, header->c_filesize);
+            return;
+        }
+
+        uint64_t namesize = 0;
+        if (!parse_cpio_hex(header->c_namesize, namesize)) {
+            serial_logger.printf("Failed to parse c_namesize: %.*s\n", 8, header->c_namesize);
+            return;
+        }
+
+        uint64_t mode = 0;
+        if (!parse_cpio_hex(header->c_mode, mode)) {
+            serial_logger.printf("Failed to parse c_mode: %.*s\n", 8, header->c_mode);
+            return;
+        }
+
+        if (namesize == 0 || namesize > size - cpio_header_size) {
+            serial_logger.printf("Invalid c_namesize: %.*s\n", 8, header->c_namesize);
+            return;
+        }
+        const char *name = (const char *)ptr + cpio_header_size;
+        if (strcmp(name, "TRAILER!!!") == 0) {
+            // end of the archive
+            break;
+        }
+
+        uint64_t data_offset = cpio_header_size + namesize;
+        data_offset = (data_offset + 3) & ~3UL;
+        uint64_t data_end = data_offset + filesize;
+        data_end = (data_end + 3) & ~3UL;
+
+        if (data_end > size) {
+            serial_logger.printf("CPIO entry exceeds archive size\n");
+            return;
+        }
+
+        auto p = static_cast<const char *>(ptr);
+
+        ptr = (char *)ptr + data_end;
+        size -= data_end;
+
+        size_t name_len = (name[namesize - 1] == '\0') ? namesize - 1 : namesize;
+        std::string_view sv(name, name_len);
+        
+        // serial_logger.printf("CPIO file: %.*s, size: %" PRIu64 " mode: %" PRIu64 "\n", (int)sv.size(), sv.data(), filesize, mode);
+
+        if ((mode & 0170000) == 0100000) { // regular file
+            if (sv.starts_with("boot/"))
+                sv.remove_prefix(4); // "boot/foo" -> "/foo"
+            auto [it, _] = files.insert_noexcept({sv, std::span<const char>(p + data_offset, filesize)});
+            if (it == files.end())
+                panic("Failed to insert file into files map");
+        }
+    }
+
+    auto manifest_it = files.find("/manifest.txt");
+    if (manifest_it == files.end()) {
+        serial_logger.printf("No /manifest.txt found in initrd\n");
+        return;
+    }
+
+    auto &manifest = manifest_it->second;
+    parse_manifest(manifest, [&](const manifest_entry &entry) {
+        auto file_it = files.find(entry.path);
+        if (file_it == files.end()) {
+            serial_logger.printf("Manifest entry %.*s not found in initrd\n", (int)entry.path.size(), entry.path.data());
+            return;
+        }
+
+        auto &file_data = file_it->second;
+
+        size_t size_pages = (file_data.size() + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1);
+        auto object = Mem_Object::create(size_pages / PAGE_SIZE);
+
+        if (!object) {
+            serial_logger.printf("Failed to create memory object for module %.*s\n", (int)entry.name.size(), entry.name.data());
+            return;
+        }
+
+        // Map the file data into the memory object
+        auto result = object->map_to_kernel(0, size_pages, {
+            .readable           = true,
+            .writeable          = true,
+            .user_access        = false,
+            .global             = false,
+            .execution_disabled = true,
+            .extra              = 0,
+            .cache_policy       = paging::Memory_Type::Normal,
+        });
+        if (!result.success()) {
+            serial_logger.printf("Failed to map module %.*s into kernel space\n", (int)entry.name.size(), entry.name.data());
+            return;
+        }
+
+        memcpy(result.val, file_data.data(), file_data.size());
+
+        auto ctx = TLBShootdownContext::create_kernel();
+        unmap_kernel_pages(ctx, result.val, size_pages, false);
+
+        auto path = klib::string(entry.path.data(), entry.path.size());
+        auto name = klib::string(entry.name.data(), entry.name.size());
+
+        boot_module m = {
+            .path      = std::move(path),
+            .cmdline   = std::move(name),
+            .phys_addr = 0,
+            .size      = file_data.size(),
+            .object    = std::move(object),
+        };
+
+        initrd_modules.push_back(std::move(m));
+    });
+}
+
+void init_initrd()
+{
+    const klib::string initrd_cmdline = "initrd";
+
+    auto it = modules.begin();
+    while (it != modules.end()) {
+        auto &m = *it;
+        if (m.cmdline != initrd_cmdline) {
+            ++it;
+            continue;
+        }
+
+        if (m.size < cpio_header_size) {
+            serial_logger.printf("Initrd module is too small to be a valid cpio archive\n");
+            it = modules.erase(it);
+            continue;
+        }
+
+        const size_t page_mask = PAGE_SIZE - 1;
+        auto size_pages = (m.size + page_mask) & ~page_mask;
+
+        // Map it into the kernel space
+        const paging::Page_Table_Arguments args = {
+            .readable           = true,
+            .writeable          = false,
+            .user_access        = false,
+            .global             = false,
+            .execution_disabled = true,
+            .extra              = 0,
+            .cache_policy       = paging::Memory_Type::Normal,
+        };
+        auto t = m.object->map_to_kernel(0, size_pages, args);
+        if (!t.success())
+            panic("Failed to map initrd into kernel space");
+        pmos::utility::scope_guard unmap_guard([&]() {
+            auto ctx = TLBShootdownContext::create_kernel();
+            (void)unmap_kernel_pages(ctx, t.val, size_pages, false);
+        });
+
+        parse_initrd_module(t.val, m.size);
+        
+        it = modules.erase(it);
+    }
+
+    auto result = modules.reserve(modules.size() + initrd_modules.size());
+    if (!result)
+        panic("Failed to reserve space for initrd modules");
+
+    while (!initrd_modules.empty()) {
+        modules.push_back(std::move(initrd_modules.back()));
+        initrd_modules.pop_back();
+    }
+
+    initrd_modules = {};
 }

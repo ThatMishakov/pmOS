@@ -13,7 +13,7 @@ aarch64-HYPER-IMG=build-aarch64/pmos-hyper.img
 aarch64-IMG=build-aarch64/pmos.img
 AARCH64_UEFI ?= edk2-aarch64-code.fd
 m68k-IMG=build-m68k/loader-m68k.elf
-m68k-initrd=build-m68k/initrd.tar.zst
+m68k-initrd=build-m68k/initrd.tar
 
 # The Lua configuration owns dependencies and incremental rebuilds. Always ask
 # Chariot to evaluate them before running QEMU, even when an image already exists.
@@ -75,7 +75,7 @@ $(m68k-IMG): FORCE | $(CHARIOT)
 
 $(m68k-initrd): TOOLCHAIN = gcc
 $(m68k-initrd): FORCE | $(CHARIOT)
-	$(call build_image,m68k,initrd,initrd.tar.zst)
+	$(call build_image,m68k,initrd,initrd.tar)
 
 .chariot-tools/bin/chariot $(CURDIR)/.chariot-tools/bin/chariot: scripts/install-chariot.sh
 	./scripts/install-chariot.sh
