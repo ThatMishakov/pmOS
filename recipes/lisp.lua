@@ -13,11 +13,12 @@ return function(c)
         },
         build = c.script([=[
 cp -r "${SOURCE_DIR}/." .
+echo 'LOADER_CXX_FLAGS += -DNPL_INITRD_CMDLINE=\"initrd\"' >> loader/Makefile
 make -j"${PARALLELISM}" \
     KERNEL_BLOB="${SYSROOT_DIR}/boot/kernel" \
     X_CXX_BIN="${PMOS_ARCH}-pmos-g++" \
     X_AS_BIN="${PMOS_ARCH}-pmos-as" \
-    X_LD_BIN="${PMOS_ARCH}-pmos-ld"
+    X_LD_BIN="${PMOS_ARCH}-pmos-ld" \
         ]=]),
         install = c.script([=[
 mkdir -p "${INSTALL_DIR}/images"
