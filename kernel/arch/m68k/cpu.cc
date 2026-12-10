@@ -90,6 +90,8 @@ extern "C" constinit const std::array<u32, 16> frame_sizes_words = {
 extern int kernel_pt_generation;
 extern int kernel_pt_active_cpus_count[2];
 
+void init_timer();
+
 void init_scheduling_on_bsp()
 {
     auto i = sched::get_cpu_struct();
@@ -102,7 +104,7 @@ void init_scheduling_on_bsp()
 
     sched::cpu_struct_works = true;
     
-    asm volatile("movec %0, %%vbr" : : "r"(interrupt_entry) : "memory");
+    asm volatile("movec %0, %%vbr" : : "r"(ivt.data()) : "memory");
 
     auto idle = proc::init_idle(i);
     if (idle != 0)
@@ -118,6 +120,10 @@ void init_scheduling_on_bsp()
 
     i->kernel_pt_generation = kernel::paging::kernel_pt_generation;
     __atomic_add_fetch(&kernel_pt_active_cpus_count[i->kernel_pt_generation], 1, __ATOMIC_RELAXED);
+
+    memory::init_rcu();
+
+    init_timer();
 
     log::serial_logger.printf("Scheduling initialized\n");
 }
