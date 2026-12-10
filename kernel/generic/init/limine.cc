@@ -404,9 +404,15 @@ void construct_paging()
             break;
         }
 
+        if (region.length == 0) {
+            serial_logger.printf("BOOTLOADER BUG: Memory region with size 0, base 0x%" PRIx64 ", type %i\n",
+                                 static_cast<u64>(region.base), static_cast<int>(region.type));
+            continue;
+        }
+
         memory_map.push_back({
-            .start = region.base,
-            .size  = region.length,
+            .start = static_cast<u64>(region.base),
+            .size  = static_cast<u64>(region.length),
             .type  = type,
         });
     }

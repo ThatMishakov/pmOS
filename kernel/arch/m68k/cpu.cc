@@ -7,6 +7,7 @@
 #include <kern_logger/kern_logger.hh>
 #include <sched/sched.hh>
 #include <processes/tasks.hh>
+#include <paging/m68k_temp_mapper.hh>
 
 using namespace kernel;
 
@@ -96,6 +97,8 @@ void init_scheduling_on_bsp()
 
     if (!sched::cpus.push_back(i))
         panic("Could not add sched::CPU_Info struct to cpus vector\n");
+
+    i->temp_mapper = &kernel::m68k::paging::temp_mapper;
 
     sched::cpu_struct_works = true;
     

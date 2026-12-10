@@ -6,11 +6,7 @@
 #include <asm.hh>
 #include "m68k_temp_mapper.hh"
 
-namespace {
-
-kernel::m68k::paging::M68K_Temp_Mapper temp_temp_mapper;
-
-}
+kernel::m68k::paging::M68K_Temp_Mapper kernel::m68k::paging::temp_mapper;
 
 void kernel::paging::invalidate_tlb_kernel(void *addr)
 {   
@@ -106,8 +102,8 @@ result_t kernel::m68k::paging::Page_Table::insert_global_page_tables(klib::share
 
 kernel::paging::Temp_Mapper *kernel::m68k::paging::get_temp_temp_mapper(void *addr, u32 kernel_cr3)
 {
-    temp_temp_mapper = kernel::m68k::paging::M68K_Temp_Mapper(addr, kernel_cr3);
-    return &temp_temp_mapper;
+    temp_mapper = kernel::m68k::paging::M68K_Temp_Mapper(addr, kernel_cr3);
+    return &temp_mapper;
 }
 
 void *kernel::m68k::paging::M68K_Temp_Mapper::kern_map(phys_addr_t phys_frame)
