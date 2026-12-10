@@ -294,8 +294,22 @@ bool init_acpi()
     }
 
     if (i == 0) {
-        panic("No GICR table, enumerating by GICC is not yet implemented");
+        while (auto e = (acpi_madt_gicc *)get_madt_entry(madt, ACPI_MADT_ENTRY_TYPE_GICC, i)) {
+            ++i;
+
+            if (e->hdr.length < offsetof(acpi_madt_gicc, gicr_base_address) + sizeof(e->gicr_base_address))
+                continue;
+            if (!(e->flags & (ACPI_GICC_ENABLED | ACPI_GICC_ONLINE_CAPABLE)))
+                continue;
+            if (!e->gicr_base_address)
+                continue;
+
+            enumerate_redistributors(e->gicr_base_address, GICR_MEMORY_SIZE);
+        }
     }
+
+    if (gic_redistributors.empty())
+        return false;
 
     std::sort(gic_redistributors.begin(), gic_redistributors.end(), [](const GICR &a, const GICR &b) {
         return a.affinity < b.affinity;
