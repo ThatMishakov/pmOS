@@ -113,7 +113,7 @@ void print_stack_trace(kernel::log::Logger &logger, stack_frame *s)
 {
     logger.printf("Stack trace:\n");
     for (; s != NULL; s = s->next)
-        logger.printf("  -> %h\n", (u64)s->return_addr);
+        logger.printf("  -> %p\n", s->return_addr);
 }
 
 void print_stack_trace(kernel::log::Logger &logger)

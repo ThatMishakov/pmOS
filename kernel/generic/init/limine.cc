@@ -31,6 +31,7 @@
 
 
 #include "limine.h"
+#include <inttypes.h>
 
 #include "../memory/paging.hh"
 #include "../memory/pmm.hh"
@@ -64,38 +65,38 @@ extern "C" void _limine_entry();
 
 static volatile uint64_t limine_base_revision[] = LIMINE_BASE_REVISION(6);
 
-__attribute__((used)) limine_bootloader_info_request boot_request = {
+[[gnu::used, gnu::aligned(8)]] limine_bootloader_info_request boot_request = {
         .id       = LIMINE_BOOTLOADER_INFO_REQUEST_ID,
         .revision = 0,
         .response = nullptr,
 };
 
-__attribute__((used)) limine_memmap_request memory_request = {
+[[gnu::used, gnu::aligned(8)]] limine_memmap_request memory_request = {
     .id       = LIMINE_MEMMAP_REQUEST_ID,
     .revision = 0,
     .response = nullptr,
 };
 
-__attribute__((used)) limine_entry_point_request entry_point_request = {
+[[gnu::used, gnu::aligned(8)]] limine_entry_point_request entry_point_request = {
     .id       = LIMINE_ENTRY_POINT_REQUEST_ID,
     .revision = 0,
     .response = nullptr,
     .entry    = _limine_entry,
 };
 
-__attribute__((used)) limine_executable_address_request kernel_address_request = {
+[[gnu::used, gnu::aligned(8)]] limine_executable_address_request kernel_address_request = {
     .id       = LIMINE_EXECUTABLE_ADDRESS_REQUEST_ID,
     .revision = 0,
     .response = nullptr,
 };
 
-__attribute__((used)) limine_hhdm_request hhdm_request = {
+[[gnu::used, gnu::aligned(8)]] limine_hhdm_request hhdm_request = {
     .id       = LIMINE_HHDM_REQUEST_ID,
     .revision = 0,
     .response = nullptr,
 };
 
-__attribute__((used)) limine_paging_mode_request paging_request = {
+[[gnu::used, gnu::aligned(8)]] limine_paging_mode_request paging_request = {
     .id       = LIMINE_PAGING_MODE_REQUEST_ID,
     .revision = 0,
     .response = nullptr,
@@ -156,16 +157,19 @@ __attribute__((used)) struct limine_framebuffer_request fb_req = {
 
 static void init_fb()
 {
+    if (!fb_req.response)
+        return;
+
     struct limine_framebuffer_response r;
-    copy_from_phys((u64)fb_req.response - hhdm_offset, &r, sizeof(r));
+    copy_from_phys((ulong)fb_req.response - hhdm_offset, &r, sizeof(r));
 
     limine_framebuffer *framebuffers[r.framebuffer_count];
-    copy_from_phys((u64)r.framebuffers - hhdm_offset, framebuffers,
+    copy_from_phys((ulong)r.framebuffers - hhdm_offset, framebuffers,
                    r.framebuffer_count * sizeof(limine_framebuffer *));
 
     if (r.framebuffer_count != 0) {
         limine_framebuffer fb;
-        copy_from_phys((u64)framebuffers[0] - hhdm_offset, &fb, sizeof(fb));
+        copy_from_phys((ulong)framebuffers[0] - hhdm_offset, &fb, sizeof(fb));
 
         phys_addr_t phys_addr = (char *)fb.address - (char *)hhdm_offset;
 
@@ -177,6 +181,10 @@ static void init_fb()
 
 #ifdef __aarch64__
 void init_paging(unsigned va_bits);
+#endif
+
+#ifdef __m68k__
+void init_uart();
 #endif
 
 void construct_paging()
@@ -202,13 +210,15 @@ void construct_paging()
         }
 
         // Print memory map
-        serial_logger.printf(" Memory map region %li: 0x%lh - 0x%lh, type %li\n", i,
-                             resp.entries[i]->base, resp.entries[i]->base + resp.entries[i]->length,
+        serial_logger.printf(" Memory map region %" PRIu64 ": 0x%" PRIx64 " - 0x%" PRIx64
+                             ", type %" PRIu64 "\n",
+                             i, resp.entries[i]->base,
+                             resp.entries[i]->base + resp.entries[i]->length,
                              resp.entries[i]->type);
     }
 
-    serial_logger.printf("Found the largest memory region at 0x%lh, size 0x%lh\n", temp_alloc_base,
-                         temp_alloc_size);
+    serial_logger.printf("Found the largest memory region at 0x%" PRIx64 ", size 0x%" PRIx64 "\n",
+                         static_cast<u64>(temp_alloc_base), static_cast<u64>(temp_alloc_size));
 
     serial_logger.printf("Initializing paging...\n");
 
@@ -332,6 +342,11 @@ void construct_paging()
 
     serial_logger.printf("Paging initialized!\n");
 
+    #ifdef __m68k__
+    global_temp_mapper = temp_temp_mapper;
+    init_uart();
+    #endif
+
     init_fb();
     pmos::containers::vector<limine_memmap_entry *> regions;
     if (!regions.resize(resp.entry_count))
@@ -339,7 +354,7 @@ void construct_paging()
 
     serial_logger.printf("Copying memory regions...\n");
 
-    copy_from_phys((u64)resp.entries - hhdm_offset, regions.data(),
+    copy_from_phys((ulong)resp.entries - hhdm_offset, regions.data(),
                    resp.entry_count * sizeof(limine_memmap_entry *));
 
     limine_memory_regions = new pmos::containers::vector<limine_memmap_entry> {};
@@ -351,7 +366,7 @@ void construct_paging()
         panic("Failed to reserve memory for regions_data");
 
     for (size_t i = 0; i < resp.entry_count; i++) {
-        copy_from_phys((u64)regions[i] - hhdm_offset, &regions_data[i],
+        copy_from_phys((ulong)regions[i] - hhdm_offset, &regions_data[i],
                        sizeof(limine_memmap_entry));
     }
 
@@ -389,9 +404,15 @@ void construct_paging()
             break;
         }
 
+        if (region.length == 0) {
+            serial_logger.printf("BOOTLOADER BUG: Memory region with size 0, base 0x%" PRIx64 ", type %i\n",
+                                 static_cast<u64>(region.base), static_cast<int>(region.type));
+            continue;
+        }
+
         memory_map.push_back({
-            .start = region.base,
-            .size  = region.length,
+            .start = static_cast<u64>(region.base),
+            .size  = static_cast<u64>(region.length),
             .type  = type,
         });
     }
@@ -399,7 +420,7 @@ void construct_paging()
     init_pmm(kernel_ptable_top);
 }
 
-__attribute__((used)) limine_module_request module_request = {
+[[gnu::used, gnu::aligned(8)]] limine_module_request module_request = {
     .id                    = LIMINE_MODULE_REQUEST_ID,
     .revision              = 1,
     .response              = nullptr,
@@ -413,7 +434,7 @@ void init_modules()
     if (resp == nullptr)
         return;
 
-    const u64 resp_phys = (u64)resp - hhdm_offset;
+    const u64 resp_phys = (ulong)resp - hhdm_offset;
     limine_module_response r;
     copy_from_phys(resp_phys, &r, sizeof(r));
 
@@ -421,7 +442,7 @@ void init_modules()
     if (!modules.resize(r.module_count))
         panic("Failed to reserve memory for modules");
 
-    const u64 files_phys = (u64)r.modules - hhdm_offset;
+    const u64 files_phys = (ulong)r.modules - hhdm_offset;
     copy_from_phys(files_phys, modules.data(), r.module_count * sizeof(limine_file *));
 
     if (!::modules.reserve(r.module_count))
@@ -430,19 +451,21 @@ void init_modules()
     const u64 page_mask = PAGE_SIZE - 1;
     for (auto &mm: modules) {
         limine_file f;
-        copy_from_phys((u64)mm - hhdm_offset, &f, sizeof(f));
+        copy_from_phys((ulong)mm - hhdm_offset, &f, sizeof(f));
         boot_module m = {
-            .path      = capture_from_phys((u64)f.path - hhdm_offset),
-            .cmdline   = capture_from_phys((u64)f.string - hhdm_offset),
-            .phys_addr = (u64)f.address - hhdm_offset,
+            .path      = capture_from_phys((ulong)f.path - hhdm_offset),
+            .cmdline   = capture_from_phys((ulong)f.string - hhdm_offset),
+            .phys_addr = (ulong)f.address - hhdm_offset,
             .size      = f.size,
-            .object    = Mem_Object::create_from_phys((u64)f.address - hhdm_offset,
+            .object    = Mem_Object::create_from_phys((ulong)f.address - hhdm_offset,
                                                       (f.size + page_mask) & ~page_mask, true),
         };
 
         serial_logger.printf("Module: %s, cmdline: %s\n", m.path.c_str(), m.cmdline.c_str());
         ::modules.push_back(m);
     }
+
+    init_initrd();
 }
 
 pmos::containers::vector<klib::unique_ptr<load_tag_generic>> construct_load_tag_framebuffer()
@@ -453,10 +476,10 @@ pmos::containers::vector<klib::unique_ptr<load_tag_generic>> construct_load_tag_
         return tags;
 
     struct limine_framebuffer_response r;
-    copy_from_phys((u64)fb_req.response - hhdm_offset, &r, sizeof(r));
+    copy_from_phys((ulong)fb_req.response - hhdm_offset, &r, sizeof(r));
 
     limine_framebuffer *framebuffers[r.framebuffer_count];
-    copy_from_phys((u64)r.framebuffers - hhdm_offset, framebuffers,
+    copy_from_phys((ulong)r.framebuffers - hhdm_offset, framebuffers,
                    r.framebuffer_count * sizeof(limine_framebuffer *));
 
     if (!tags.reserve(r.framebuffer_count))
@@ -464,7 +487,7 @@ pmos::containers::vector<klib::unique_ptr<load_tag_generic>> construct_load_tag_
 
     for (size_t i = 0; i < r.framebuffer_count; i++) {
         limine_framebuffer fb;
-        copy_from_phys((u64)framebuffers[i] - hhdm_offset, &fb, sizeof(fb));
+        copy_from_phys((ulong)framebuffers[i] - hhdm_offset, &fb, sizeof(fb));
 
         klib::unique_ptr<load_tag_generic> tag = (load_tag_generic *)new load_tag_framebuffer;
         if (!tag) {
@@ -477,7 +500,7 @@ pmos::containers::vector<klib::unique_ptr<load_tag_generic>> construct_load_tag_
         tag->offset_to_next = sizeof(load_tag_framebuffer);
 
         load_tag_framebuffer *desc = (load_tag_framebuffer *)tag.get();
-        desc->framebuffer_addr     = (u64)fb.address - hhdm_offset;
+        desc->framebuffer_addr     = (ulong)fb.address - hhdm_offset;
         desc->framebuffer_pitch    = fb.pitch;
         desc->framebuffer_width    = fb.width;
         desc->framebuffer_height   = fb.height;
@@ -577,10 +600,10 @@ void init_task1()
 
     auto p = task->atomic_load_elf(object.val, task1->path, tags, group.val);
     if (!p.success() || !p.val)
-        panic("Failed to load task 1: %i", p.result);
+        panic("Failed to load task 1: %" PRId64, p.result);
 }
 
-__attribute__((used)) limine_rsdp_request rsdp_request = {
+[[gnu::used, gnu::aligned(8)]] limine_rsdp_request rsdp_request = {
     .id       = LIMINE_RSDP_REQUEST_ID,
     .revision = 0,
     .response = nullptr,
@@ -596,27 +619,27 @@ void init_acpi()
     }
 
     limine_rsdp_response resp;
-    copy_from_phys((u64)rsdp_request.response - hhdm_offset, &resp, sizeof(resp));
+    copy_from_phys((ulong)rsdp_request.response - hhdm_offset, &resp, sizeof(resp));
 
     if (resp.address == 0) {
         serial_logger.printf("RSDP not found\n");
         return;
     }
 
-    u64 addr = (u64)resp.address - hhdm_offset;
-    serial_logger.printf("RSDP found at 0x%x\n", addr);
+    u64 addr = (ulong)resp.address - hhdm_offset;
+    serial_logger.printf("RSDP found at 0x%" PRIx64 "\n", addr);
    
     init_acpi(addr);
 #endif
 }
 
-__attribute__((used)) limine_dtb_request dtb_request = {
+[[gnu::used, gnu::aligned(8)]] limine_dtb_request dtb_request = {
     .id       = LIMINE_DTB_REQUEST_ID,
     .revision = 0,
     .response = nullptr,
 };
 
-__attribute__((used)) limine_riscv_bsp_hartid_request hartid_request = {
+[[gnu::used, gnu::aligned(8)]] limine_riscv_bsp_hartid_request hartid_request = {
     .id = LIMINE_RISCV_BSP_HARTID_REQUEST_ID,
     .revision = 0,
     .response = nullptr,
@@ -629,10 +652,10 @@ void init_dtb()
     }
 
     limine_dtb_response resp;
-    copy_from_phys((u64)dtb_request.response - hhdm_offset, &resp, sizeof(resp));
+    copy_from_phys((ulong)dtb_request.response - hhdm_offset, &resp, sizeof(resp));
 
     phys_addr_t addr = (phys_addr_t)resp.dtb_ptr - hhdm_offset;
-    serial_logger.printf("DTB found at 0x%x\n", addr);
+    serial_logger.printf("DTB found at 0x%" PRIx64 "\n", static_cast<u64>(addr));
 
     init_dtb(addr);
 }
@@ -656,9 +679,9 @@ void init_scheduling_on_bsp();
 
 void limine_main()
 {
-    if (LIMINE_BASE_REVISION_SUPPORTED(limine_base_revision) == false) {
-        hcf();
-    }
+    // if (LIMINE_BASE_REVISION_SUPPORTED(limine_base_revision) == false) {
+    //     hcf();
+    // }
 
 #ifdef __x86_64__
     boot_tsc = rdtsc();
@@ -667,7 +690,7 @@ void limine_main()
     early_detect_cpu_features();
 
     serial_logger.printf("Hello from pmOS kernel! Booted by limine protocol...\n");
-    serial_logger.printf("Kernel start: 0x%lh\n", _kernel_start);
+    serial_logger.printf("Kernel start: %p\n", (void *)_kernel_start);
 
     #ifdef __riscv
     if (hartid_request.response)
@@ -720,8 +743,8 @@ void limine_main()
     // Release bootloader-reserved memory
     for (auto r: *limine_memory_regions) {
         if (r.type == LIMINE_MEMMAP_BOOTLOADER_RECLAIMABLE) {
-            serial_logger.printf("Releasing bootloader reclaimable 0x%h - 0x%h\n", r.base,
-                                 r.base + r.length);
+            serial_logger.printf("Releasing bootloader reclaimable 0x%" PRIx64 " - 0x%" PRIx64 "\n",
+                                 r.base, r.base + r.length);
             kernel::pmm::free_memory_for_kernel(r.base, r.length / PAGE_SIZE);
         }
     }

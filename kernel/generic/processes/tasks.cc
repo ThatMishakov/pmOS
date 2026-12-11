@@ -27,6 +27,7 @@
  */
 
 #include "tasks.hh"
+#include <inttypes.h>
 
 #include "idle.hh"
 #include "syscalls.hh"
@@ -329,19 +330,23 @@ kresult_t
     return register_page_table(klib::forward<klib::shared_ptr<paging::Arch_Page_Table>>(table));
 }
 
-#define ELF_ENDIANNESS 1
-
 #ifdef __x86_64__
+#define ELF_ENDIANNESS 1
 #define ELF_INSTR_SET EM_X86_64
 #elif defined(__i386__)
+#define ELF_ENDIANNESS 1
 #define ELF_INSTR_SET EM_386
 #elif defined(__riscv)
+#define ELF_ENDIANNESS 1
 #define ELF_INSTR_SET EM_RISCV
 #elif defined(__loongarch__)
+#define ELF_ENDIANNESS 1
 #define ELF_INSTR_SET EM_LOONGARCH
 #elif defined(__m68k__)
+#define ELF_ENDIANNESS 2
 #define ELF_INSTR_SET EM_68K
 #elif defined(__aarch64__)
+#define ELF_ENDIANNESS 1
 #define ELF_INSTR_SET EM_AARCH64
 #else
 #error "Unsupported architecture"
@@ -413,7 +418,7 @@ ReturnStr<
             return {};
 
         if (header.e_phentsize != sizeof(pheader)) {
-            log::serial_logger.printf("Kernel: ELF program header size mismatch: %x, expected %x\n", header.e_phentsize, sizeof(pheader));
+            log::serial_logger.printf("Kernel: ELF program header size mismatch: %x, expected %zx\n", header.e_phentsize, sizeof(pheader));
             return Error(-ENOEXEC);
         }
 
@@ -513,7 +518,7 @@ ReturnStr<
             return r.propagate();
 
         if (header.e_phentsize != sizeof(pheader)) {
-            log::serial_logger.printf("Kernel: ELF program header size mismatch: %x, expected %x\n", header.e_phentsize, sizeof(pheader));
+            log::serial_logger.printf("Kernel: ELF program header size mismatch: %x, expected %zx\n", header.e_phentsize, sizeof(pheader));
             return Error(-ENOEXEC);
         }
 
@@ -624,7 +629,7 @@ ReturnStr<bool>
 
     auto r = load_elf_into_memory(elf_obj);
     if (!r.success()) {
-        log::serial_logger.printf("atomic_load_elf error -> %d\n", r.error);
+        log::serial_logger.printf("atomic_load_elf error -> %" PRId64 "\n", r.result);
         return r.propagate();
     }
 

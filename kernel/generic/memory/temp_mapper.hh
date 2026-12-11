@@ -113,6 +113,17 @@ template<typename P = void> struct Temp_Mapper_Obj {
         return ptr;
     }
 
+    P *map_misaligned(phys_addr_t phys_frame)
+    {
+        const uintptr_t PAGE_MASK = PAGE_SIZE - 1;
+
+        if (ptr != nullptr)
+            parent.return_map((void *)(ptr));
+
+        ptr = reinterpret_cast<P *>(parent.kern_map(phys_frame & ~PAGE_MASK));
+        return reinterpret_cast<P *>(reinterpret_cast<uintptr_t>(ptr) | (phys_frame & PAGE_MASK));
+    }
+
     /**
      * @brief Unmaps the entry
      *

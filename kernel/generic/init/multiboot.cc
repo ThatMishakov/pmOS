@@ -1,5 +1,6 @@
 #if defined(__x86_64__) || defined(__i386__)
 
+#include <inttypes.h>
 #include <multiboot2.h>
 #include <types.hh>
 #include <paging/arch_paging.hh>
@@ -94,7 +95,9 @@ static void temp_regions_reserve(size_t count)
     size_t bytes = pages * PAGE_SIZE;
 
     if (TEMP_AREA_SIZE - multiboot_temp_area_allocated < bytes)
-        panic("Not enough temporary memory to build the mmap! Temp area size 0x%x, allocated 0x%x, wanted 0x%x\n", TEMP_AREA_SIZE, multiboot_temp_area_allocated, bytes);
+        panic("Not enough temporary memory to build the mmap! Temp area size 0x%" PRIx32
+              ", allocated 0x%" PRIx32 ", wanted 0x%zx\n",
+              TEMP_AREA_SIZE, multiboot_temp_area_allocated, bytes);
 
     multiboot_temp_area_allocated += bytes;
     memory_regions_size += pages * regions_per_page;
@@ -307,7 +310,10 @@ static void print_memory_map()
     serial_logger.printf("Memory map:\n");
     for (size_t i = 0; i < memory_regions_count; ++i) {
         auto &region = temp_memory_regions[i];
-        serial_logger.printf("  %lx - %lx type %i\n", region.start, region.start + region.size, region.type);
+        serial_logger.printf("  0x%" PRIx64 " - 0x%" PRIx64 " type %i\n",
+                             static_cast<u64>(region.start),
+                             static_cast<u64>(region.start + region.size),
+                             static_cast<int>(region.type));
     }
 }
 
@@ -315,7 +321,7 @@ static void memory_map_reserve(u64 start, u64 length)
 {
     u64 page_mask = PAGE_SIZE - 1;
 
-    serial_logger.printf("Reserving %lx - %lx in memory map\n", start, start + length);
+    serial_logger.printf("Reserving 0x%" PRIx64 " - 0x%" PRIx64 " in memory map\n", start, start + length);
 
     auto start_offset = start & page_mask;
     start -= start_offset;
@@ -402,7 +408,9 @@ void print_memory_map(multiboot_info *info)
     while (ptr < end) {
         auto e = (multiboot_mmap_entry *)ptr;
         ptr += mmap->entry_size;
-        serial_logger.printf("%lx - %lx type %i\n", e->addr, e->addr + e->len, e->type);
+        serial_logger.printf("0x%" PRIx64 " - 0x%" PRIx64 " type %" PRIu32 "\n",
+                             static_cast<u64>(e->addr), static_cast<u64>(e->addr + e->len),
+                             static_cast<u32>(e->type));
     }
 }
 
@@ -613,6 +621,8 @@ void init_modules(multiboot_info *info)
                 panic("Failed to add module to modules vector");
         }
     }
+
+    init_initrd();
 }
 
 klib::shared_ptr<paging::Mem_Object> rsdp_object;
@@ -741,7 +751,7 @@ void init_task1(multiboot_info* info)
 
     auto p = task->atomic_load_elf(object.val, task1->path, tags, group.val);
     if (!p.success() || !p.val)
-        panic("Failed to load task 1: %i", p.result);
+        panic("Failed to load task 1: %" PRId64, p.result);
 }
 
 namespace kernel::paging
@@ -757,7 +767,9 @@ multiboot_info *copy_multiboot_to_temp(multiboot_info *info)
 
     size_t page_aligned = align_up_to_page(info->total_size);
     if (page_aligned > TEMP_AREA_SIZE - multiboot_temp_area_allocated)
-        panic("Not enough temporary memory to copy multiboot info. Temp area size 0x%x, allocated 0x%x, wanted 0x%x\n", TEMP_AREA_SIZE, multiboot_temp_area_allocated, page_aligned);
+        panic("Not enough temporary memory to copy multiboot info. Temp area size 0x%" PRIx32
+              ", allocated 0x%" PRIx32 ", wanted 0x%zx\n",
+              TEMP_AREA_SIZE, multiboot_temp_area_allocated, page_aligned);
     auto ptr = (char *)multiboot_temp_area + multiboot_temp_area_allocated;
     multiboot_temp_area_allocated += page_aligned;
 
@@ -782,12 +794,12 @@ void init_fb(multiboot_info *info)
 }
 
 extern "C" void multiboot_main(multiboot_info* info) {
-    serial_logger.printf("Multiboot info: %x\n", info);
+    serial_logger.printf("Multiboot info: %p\n", (void *)info);
 
     early_detect_cpu_features();
 
     log::serial_logger.printf("Hello from pmOS kernel (booted with multiboot2)!\n");
-    log::serial_logger.printf("Kernel start: 0x%lh\n", _kernel_start);
+    log::serial_logger.printf("Kernel start: %p\n", (void *)_kernel_start);
 
     support_nx = (multiboot_cpu_features & NX_MASK) != 0;
     #if defined(__x86_64__)

@@ -86,18 +86,24 @@ ReturnStr<bool> Page_Table::atomic_copy_to_user(void *to, const void *from, size
 
     Temp_Mapper_Obj<char> mapper(request_temp_mapper());
     u64 page_mask = PAGE_SIZE - 1;
-    for (char *i = (char *)((u64)to & ~page_mask); i < (char *)to + size; i += PAGE_SIZE) {
-        const auto b = prepare_user_page(i, Writeable);
+    size_t offset = 0;
+    while (offset < size) {
+        uintptr_t cur       = reinterpret_cast<uintptr_t>(to) + offset;
+        uintptr_t page_base = cur & ~static_cast<uintptr_t>(PAGE_SIZE - 1);
+        size_t page_off     = cur - page_base;
+        size_t chunk        = PAGE_SIZE - page_off;
+        if (chunk > size - offset)
+            chunk = size - offset;
+
+        const auto b = prepare_user_page(reinterpret_cast<void *>(page_base), Writeable);
         if (!b.success())
             return b.propagate();
-
-        if (not b.val)
+        if (!b.val)
             return false;
 
-        char *ptr   = mapper.map(b.val.page_addr);
-        char *start = i < to ? (char *)to : i;
-        char *end   = i + PAGE_SIZE < (char *)to + size ? i + PAGE_SIZE : (char *)to + size;
-        memcpy(ptr + (start - i), (const char *)from + (start - (char *)to), end - start);
+        char *ptr = mapper.map(b.val.page_addr);
+        memcpy(ptr + page_off, static_cast<const char *>(from) + offset, chunk);
+        offset += chunk;
     }
 
     return true;
@@ -117,7 +123,7 @@ static bool ranges_intersect(uintptr_t start1, size_t size1, uintptr_t start2, s
 
 kresult_t Page_Table::release_in_range(TLBShootdownContext &ctx, void *start_addr, size_t size)
 {
-    invalidate_range(ctx, start_addr, size, true);
+    invalidate_range(ctx, start_addr, size, false);
 
     const auto unmap_start = reinterpret_cast<uintptr_t>(start_addr);
 
@@ -481,6 +487,8 @@ void Page_Table::trigger_shootdown(Page_Table *maybe_page_table, sched::CPU_Info
         assert(kernel_shootdown_desc != nullptr);
         auto &desc = *kernel_shootdown_desc;
 
+        arch_tlb_flush_begin(true);
+
         for (auto page: desc.iterate_over_pages())
             invalidate_tlb_kernel(page);
 
@@ -497,6 +505,8 @@ void Page_Table::trigger_shootdown(Page_Table *maybe_page_table, sched::CPU_Info
 
         assert(kernel_shootdown_desc != nullptr);
         auto &desc = *kernel_shootdown_desc;
+
+        arch_tlb_flush_begin(true);
 
         for (auto page: desc.iterate_over_pages())
             invalidate_tlb_kernel(page);
@@ -529,6 +539,8 @@ void Page_Table::trigger_shootdown(Page_Table *maybe_page_table, sched::CPU_Info
 
         assert(maybe_page_table->shootdown_descriptor != nullptr);
         auto &desc = *maybe_page_table->shootdown_descriptor;
+
+        arch_tlb_flush_begin(false);
 
         if (desc.flush_all()) {
             maybe_page_table->tlb_flush_all();
@@ -578,7 +590,7 @@ kresult_t Page_Table::atomic_delete_region(void *region_start)
 
     auto ctx = TLBShootdownContext::create_userspace(*this);
 
-    invalidate_range(ctx, region_start, region_size, true);
+    invalidate_range(ctx, region_start, region_size, false);
     unblock_tasks_range(region_start, region_size);
 
     return 0;

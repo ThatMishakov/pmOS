@@ -28,6 +28,7 @@
  */
 
 #include "apic.hh"
+#include <inttypes.h>
 
 #include "ioapic.hh"
 #include "pic.hh"
@@ -98,7 +99,7 @@ void map_apic()
         uacpi_table_unref(&t);
     }
 
-    serial_logger.printf("LAPIC base: %lx\n", apic_base);
+    serial_logger.printf("LAPIC base: 0x%" PRIx64 "\n", apic_base);
 
     apic_mapped_addr = vmm::kernel_space_allocator.virtmem_alloc(1);
     if (!apic_mapped_addr)
@@ -224,8 +225,9 @@ FreqFraction apic_inverted_freq;
 static void check_tsc()
 {
     auto c = cpuid(0x80000007);
-    serial_logger.printf("[Kernel] Info: CPUID 0x80000007: %h %h %h %h\n", c.eax, c.ebx, c.ecx,
-                         c.edx);
+    serial_logger.printf("[Kernel] Info: CPUID 0x80000007: %" PRIx32 " %" PRIx32 " %" PRIx32
+                         " %" PRIx32 "\n",
+                         c.eax, c.ebx, c.ecx, c.edx);
     if (c.edx & (1 << 8)) {
         global_logger.printf("[Kernel] Info: TSC Invariant bit is set\n");
         serial_logger.printf("[Kernel] Info: TSC Invariant bit is set\n");
@@ -297,8 +299,8 @@ void discover_apic_freq()
 
     if (lapic_freq_from_cpuid()) {
         auto l = apic_freq * 1'000'000'000;
-        global_logger.printf("[Kernel] Info: APIC timer freq from CPUID: %li\n", l);
-        serial_logger.printf("[Kernel] Info: APIC timer freq from CPUID: %li\n", l);
+        global_logger.printf("[Kernel] Info: APIC timer freq from CPUID: %" PRIu64 "\n", l);
+        serial_logger.printf("[Kernel] Info: APIC timer freq from CPUID: %" PRIu64 "\n", l);
         return;
     }
 
@@ -335,8 +337,10 @@ void discover_apic_freq()
     apic_freq          = computeFreqFraction(ticks, divisor);
     apic_inverted_freq = computeFreqFraction(divisor, ticks);
     auto l             = apic_freq * 1'000'000'000;
-    global_logger.printf("[Kernel] Info: APIC timer frequency: %li\n", l);
-    serial_logger.printf("[Kernel] Info: APIC timer ticks per 1ms: %lu, cal time: %lu ns\n", l / 1000, actual_time);
+    global_logger.printf("[Kernel] Info: APIC timer frequency: %" PRIu64 "\n", l);
+    serial_logger.printf("[Kernel] Info: APIC timer ticks per 1ms: %" PRIu64 ", cal time: %" PRIu64
+                         " ns\n",
+                         l / 1000, actual_time);
 }
 
 void arm_tsc_deadline(u64 time)
@@ -556,13 +560,13 @@ extern "C" void programmable_interrupt(u32 intno)
     auto offset = intno - first_mappable_vector;
     auto handler = __atomic_load_n(&c->isr_handlers[offset], __ATOMIC_RELAXED);
     if (!handler) {
-        global_logger.printf("[Kernel] Error: No handler for interrupt %h\n", intno);
+        global_logger.printf("[Kernel] Error: No handler for interrupt 0x%" PRIx32 "\n", intno);
         apic_eoi();
         tpr_write(0);
         // panic?? this can't really be handled without iommu
     } else {
         if (handler->send_interrupt_notification() != kernel::interrupts::NotificationResult::Success) {
-            global_logger.printf("[Kernel] Warning: Failed to send interrupt notification for interrupt %h\n", intno);
+            global_logger.printf("[Kernel] Warning: Failed to send interrupt notification for interrupt 0x%" PRIx32 "\n", intno);
 
             // TODO if I end up sopporting MSIs
             auto ioapic_handler = static_cast<IOAPIC_Handler *>(handler);

@@ -27,5 +27,5 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 =============================================================================
 
-This project includes a work, licensed under an Apache License v2.0 with LLVM Exceptions,
-located in /kernel/libunwind directory. See the /kernel/libunwind/LICENSE.txt file for more information.
+This project includes nanoprintf (Copyright (C) 2019- by Charles Nicholson),
+dual-licensed under the Unlicense and 0BSD, located in /kernel/generic/kern_logger/nanoprintf.h.

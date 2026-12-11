@@ -422,7 +422,7 @@ void init_interrupts()
 
         biopic->initialize();
 
-        serial_logger.printf("Initialized BIO PIC at %lx\n", biopic->virt_address);
+        serial_logger.printf("Initialized BIO PIC at %p\n", biopic->virt_address);
     }
 }
 

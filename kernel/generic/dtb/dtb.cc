@@ -1,5 +1,6 @@
 #include "dtb.hh"
 
+#include <inttypes.h>
 #include <kern_logger/kern_logger.hh>
 #include <smoldtb.h>
 #include <memory/malloc.hh>
@@ -31,7 +32,7 @@ void init_dtb(phys_addr_t phys_addr)
     copy_from_phys(phys_addr, &h, sizeof(h));
 
     if (be32(h.magic) != FDT_MAGIC) {
-        log::serial_logger.printf("Error: invalid FDT magic, got %x\n", h.magic);
+        log::serial_logger.printf("Error: invalid FDT magic, got %" PRIx32 "\n", h.magic);
         return;
     }
 
@@ -40,7 +41,8 @@ void init_dtb(phys_addr_t phys_addr)
     // Align up to the nearest page
     total_size     = (total_size + page_mask) & ~page_mask;
 
-    log::serial_logger.printf("FDT at %p, size %x\n", phys_addr, total_size);
+    log::serial_logger.printf("FDT at 0x%" PRIx64 ", size 0x%" PRIx32 "\n",
+                              static_cast<u64>(phys_addr), total_size);
 
     // FDT should be reclaimable
     dtb_object =

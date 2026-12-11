@@ -27,6 +27,7 @@
  */
 
 #include "vmm.hh"
+#include <inttypes.h>
 
 #include "paging.hh"
 #include "pmm.hh"
@@ -88,7 +89,7 @@ void virtmem_init(void *virtmem_base, size_t virtmem_size, const ReservedEntry *
             tag->state = VirtmemBoundaryTag::State::FREE;
             virtmem_link_tag(kernel_space_allocator.segment_ll_dummy_head.segment_prev, tag);
             kernel_space_allocator.virtmem_add_to_free_list(tag);
-            log::serial_logger.printf("Kernel vmm: adding %lx size %lx FREE\n", tag->base, tag->size);
+            log::serial_logger.printf("Kernel vmm: adding %" PRIx64 " size %" PRIx64 " FREE\n", tag->base, tag->size);
         }
 
         auto tag   = virtmem_get_free_tag();
@@ -97,7 +98,7 @@ void virtmem_init(void *virtmem_base, size_t virtmem_size, const ReservedEntry *
         tag->state = VirtmemBoundaryTag::State::ALLOCATED;
         virtmem_link_tag(kernel_space_allocator.segment_ll_dummy_head.segment_prev, tag);
         kernel_space_allocator.virtmem_save_to_alloc_hashtable(tag);
-        log::serial_logger.printf("Kernel vmm: adding %lx size %lx ALLOCATED\n", tag->base, tag->size);
+        log::serial_logger.printf("Kernel vmm: adding %" PRIx64 " size %" PRIx64 " ALLOCATED\n", tag->base, tag->size);
         current = (char *)entry.virt_start + entry.size;
     }
 
@@ -110,7 +111,7 @@ void virtmem_init(void *virtmem_base, size_t virtmem_size, const ReservedEntry *
         tag->state = VirtmemBoundaryTag::State::FREE;
         virtmem_link_tag(kernel_space_allocator.segment_ll_dummy_head.segment_prev, tag);
         kernel_space_allocator.virtmem_add_to_free_list(tag);
-        log::serial_logger.printf("Kernel vmm: adding %lx size %lx FREE\n", tag->base, tag->size);
+        log::serial_logger.printf("Kernel vmm: adding %" PRIx64 " size %" PRIx64 " FREE\n", tag->base, tag->size);
     }
 }
 

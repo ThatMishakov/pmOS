@@ -1,4 +1,5 @@
 #include "tsc.hh"
+#include <inttypes.h>
 #include "x86_timers.hh"
 #include <interrupts/apic.hh>
 #include <types.hh>
@@ -87,7 +88,7 @@ void calibrate_tsc()
         return;
 
     if (calibrate_tsc_cpuid()) {
-        log::serial_logger.printf("Kernel: TSC frequency is known from CPUID: %li\n", tsc_freq * 1'000'000'000);
+        log::serial_logger.printf("Kernel: TSC frequency is known from CPUID: %" PRIu64 "\n", tsc_freq * 1'000'000'000);
         return;
     }
 
@@ -109,8 +110,8 @@ void calibrate_tsc()
 
     tsc_calibrated = true;
 
-    log::global_logger.printf("[Kernel] Info: TSC frequency: %li, calibrated with %s\n", tsc_freq * 1'000'000'000, kernel_calibration_source->name());
-    log::serial_logger.printf("[Kernel] Info: TSC ticks per 1ms: %lu, calibrated over %lu ns\n", tsc_freq * 1'000'000, actual_time);
+    log::global_logger.printf("[Kernel] Info: TSC frequency: %" PRIu64 ", calibrated with %s\n", tsc_freq * 1'000'000'000, kernel_calibration_source->name());
+    log::serial_logger.printf("[Kernel] Info: TSC ticks per 1ms: %" PRIu64 ", calibrated over %" PRIu64 " ns\n", tsc_freq * 1'000'000, actual_time);
 }
 
 void TscSource::init_as_main()

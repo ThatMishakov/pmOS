@@ -32,6 +32,7 @@
 #include <messaging/messaging.hh>
 #include <stdarg.h>
 #include <types.hh>
+#include "npf_config.h"
 
 void printc(int c);
 extern "C" void dbg_uart_putc(int c) { printc(c); }
@@ -48,93 +49,13 @@ Bochs_Logger bochs_logger;
 
 void Logger::vprintf_nolock(const char *str, va_list arg)
 {
-    char at        = str[0];
-    unsigned int i = 0;
-    while (at != '\0') {
-        u64 s = i;
-        while (true) {
-            if (at == '\0') {
-                if (i - s > 0) {
-                    log_nolock(str + s, i - s);
-                }
-                return;
-            }
-            if (at == '%')
-                break;
-            // term_write(str+i, 1);
-            at = str[++i];
-        }
-        if (i - s > 0) {
-            log_nolock(str + s, i - s);
-        }
+    auto callback = [](int c, void *p) {
+        auto *t = static_cast<Logger *>(p);
+        char cc = (char)c;
+        t->log_nolock(&cc, 1);
+    };
 
-        at = str[++i]; // char next to %
-        char int_str_buffer[32];
-        int len     = 0;
-        bool repeat = false;
-        do {
-            switch (at) {
-            case 'd':
-            case 'i': { // signed integer
-                i64 casted_arg;
-                if (!repeat)
-                    casted_arg = va_arg(arg, int);
-                else
-                    casted_arg = va_arg(arg, i64);
-                int_to_string(casted_arg, 10, int_str_buffer, len);
-                repeat = false;
-                break;
-            }
-            case 'u': { // unsigned integer
-                u64 casted_arg;
-                if (!repeat)
-                    casted_arg = va_arg(arg, unsigned);
-                else
-                    casted_arg = va_arg(arg, u64);
-                uint_to_string(casted_arg, 10, int_str_buffer, len);
-                repeat = false;
-                break;
-            }
-            case 'x':
-            case 'p':
-            case 'h': { // hexa number
-                u64 casted_arg;
-                if (!repeat)
-                    casted_arg = va_arg(arg, unsigned);
-                else
-                    casted_arg = va_arg(arg, u64);
-                uint_to_string(casted_arg, 16, int_str_buffer, len);
-                repeat = false;
-                break;
-            }
-            case 's': {
-                const char *ss = va_arg(arg, const char *);
-                log_nolock(ss, strlen(ss));
-                // t_write_bochs(ss, strlen(ss));
-                repeat = false;
-                break;
-            }
-            case 'l': {
-                at     = str[++i];
-                repeat = true;
-                break;
-            }
-            case 'c': {
-                char c = va_arg(arg, int);
-                log_nolock(&c, 1);
-                repeat = false;
-                break;
-            }
-            default:
-                log_nolock(&at, 1);
-                repeat = false;
-                break;
-            }
-        } while (repeat);
-
-        log_nolock(int_str_buffer, len);
-        at = str[++i];
-    }
+    npf_vpprintf(callback, this, str, arg);
 }
 
 void Logger::printf(const char *str, ...)

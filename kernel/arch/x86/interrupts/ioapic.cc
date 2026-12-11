@@ -1,4 +1,5 @@
 #include "ioapic.hh"
+#include <inttypes.h>
 
 #include "apic.hh"
 
@@ -114,7 +115,7 @@ void IOAPIC::init_ioapics()
         if (!ioapic)
             panic("Could not allocate memory for IOAPIC");
 
-        serial_logger.printf("Found IOAPIC GSI %x at %lx\n", e->gsi_base, e->address);
+        serial_logger.printf("Found IOAPIC GSI %" PRIx32 " at 0x%" PRIx32 "\n", e->gsi_base, e->address);
 
         ioapic->phys_addr = e->address;
         ioapic->int_base  = e->gsi_base;

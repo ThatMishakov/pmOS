@@ -1,3 +1,4 @@
+#include <inttypes.h>
 #include <types.hh>
 #include <utils.hh>
 #include <arm_asm.hh>
@@ -101,14 +102,14 @@ void handle_user_abort(u64 esr)
         static Spinlock print_lock;
         Auto_Lock_Scope lock(print_lock);
 
-        log::serial_logger.printf("Warning: Pagefault %h pid %i (%s) rip %h error "
-                             "%h -> %i killing process...\n",
-                             virt_addr, task->task_id, task->name.c_str(), task->regs.pc, fault_addr,
-                             result.result);
-        log::global_logger.printf("Warning: Pagefault %h pid %i (%s) pc %h error %h "
-                             "-> %i killing process...\n",
-                             virt_addr, task->task_id, task->name.c_str(), task->regs.pc, fault_addr,
-                             result.result);
+        log::serial_logger.printf("Warning: Pagefault %p pid %" PRIu64 " (%s) pc 0x%" PRIx64
+                                  " fault_addr 0x%" PRIx64 " -> %" PRId64 " killing process...\n",
+                                  virt_addr, task->task_id, task->name.c_str(), task->regs.pc,
+                                  fault_addr, result.result);
+        log::global_logger.printf("Warning: Pagefault %p pid %" PRIu64 " (%s) pc 0x%" PRIx64
+                                  " fault_addr 0x%" PRIx64 " -> %" PRId64 " killing process...\n",
+                                  virt_addr, task->task_id, task->name.c_str(), task->regs.pc,
+                                  fault_addr, result.result);
         print_registers(&task->regs, log::global_logger);
         print_registers(&task->regs, log::serial_logger);
         task->exception(SIGSEGV);

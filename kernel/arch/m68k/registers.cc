@@ -33,20 +33,18 @@ ulong syscall_arg(TaskDescriptor *task, int arg, int args64before)
 {
     switch (arg + args64before) {
     case 0:
-        return task->regs.d[0];
-    case 1:
         return task->regs.d[1];
-    case 2:
+    case 1:
         return task->regs.a[0];
-    case 3:
+    case 2:
         return task->regs.a[1];
-    case 4:
+    case 3:
         return task->regs.d[2];
-    case 5:
+    case 4:
         return task->regs.d[3];
-    case 6:
+    case 5:
         return task->regs.d[4];
-    case 7:
+    case 6:
         return task->regs.d[5];
     default:
         assert(!"Too many arguments");
@@ -97,6 +95,7 @@ bool kernel::proc::TaskDescriptor::is_32bit() const
 void TaskDescriptor::arch_set_system(PrivilegeLevel level)
 {
     is_system = level == PrivilegeLevel::Kernel;
+    regs.sr   = is_system ? 0x2000 : 0x0000;
 }
 
 kresult_t TaskDescriptor::inherit_registers_from_current()

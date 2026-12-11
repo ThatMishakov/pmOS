@@ -1,4 +1,5 @@
 #include "gicv3.hh"
+#include <inttypes.h>
 #include "interrupts.hh"
 #include <utils.hh>
 #include <uacpi/tables.h>
@@ -90,6 +91,7 @@ constexpr size_t GICR_ISENABLER0_IDX = 0x10100 / sizeof(u32);
 constexpr size_t GICR_ICENABLER0_IDX = 0x10180 / sizeof(u32);
 constexpr size_t GICR_ISPENDR0_IDX = 0x10200 / sizeof(u32);
 constexpr size_t GICR_ICPENDR0_IDX = 0x10280 / sizeof(u32);
+constexpr size_t GICR_IPRIORITYR0_IDX = 0x10400 / sizeof(u32);
 
 u64 gicd_irouter_from(u64 pidr)
 {
@@ -118,7 +120,8 @@ u32 *gic_map(u64 phys_addr, size_t size)
 
     auto addr = vmm::kernel_space_allocator.virtmem_alloc(size / PAGE_SIZE);
     if (!addr)
-        panic("Failed to allocate virtual memory window for GICD, phys_addr %lx size %x", phys_addr, size);
+        panic("Failed to allocate virtual memory window for GICD, phys_addr 0x%" PRIx64 " size 0x%zx",
+              phys_addr, size);
 
     const paging::Page_Table_Arguments arg = {
         .readable           = true,
@@ -156,7 +159,9 @@ acpi_entry_hdr *get_madt_entry(acpi_madt *madt, u8 type, int idx)
 
 void enumerate_redistributors(u64 phys_base, size_t size)
 {
-    log::serial_logger.printf("[Kernel] Info: Enumerating GICR at physical address 0x%lx with size %x\n", phys_base, size);
+    log::serial_logger.printf("[Kernel] Info: Enumerating GICR at physical address 0x%" PRIx64
+                              " with size 0x%zx\n",
+                              phys_base, size);
 
     while (size > 0) {
         GICR r;
@@ -234,6 +239,9 @@ void do_setup()
     for (unsigned i = 1; i < itlines; ++i) {
         mmio_writel(gicd_virt_base + GICD_ICENABLER0_IDX + i, 0xffffffff);
     }
+    for (unsigned i = 8; i < itlines * 8; ++i) {
+        mmio_writel(gicd_virt_base + GICD_IPRIORITYR0_IDX + i, 0xa0a0a0a0);
+    }
     gicd_wait_rwp();
 
     for (auto &r: gic_redistributors) {
@@ -294,8 +302,22 @@ bool init_acpi()
     }
 
     if (i == 0) {
-        panic("No GICR table, enumerating by GICC is not yet implemented");
+        while (auto e = (acpi_madt_gicc *)get_madt_entry(madt, ACPI_MADT_ENTRY_TYPE_GICC, i)) {
+            ++i;
+
+            if (e->hdr.length < offsetof(acpi_madt_gicc, gicr_base_address) + sizeof(e->gicr_base_address))
+                continue;
+            if (!(e->flags & (ACPI_GICC_ENABLED | ACPI_GICC_ONLINE_CAPABLE)))
+                continue;
+            if (!e->gicr_base_address)
+                continue;
+
+            enumerate_redistributors(e->gicr_base_address, GICR_MEMORY_SIZE);
+        }
     }
+
+    if (gic_redistributors.empty())
+        return false;
 
     std::sort(gic_redistributors.begin(), gic_redistributors.end(), [](const GICR &a, const GICR &b) {
         return a.affinity < b.affinity;
@@ -399,6 +421,10 @@ void kernel::arm::interrupts::gicv3_do_cpu_interrupts_init()
     auto group_reg = mmio_readl(r.virt_base + GICR_IGROUPR0_IDX);
     group_reg |= mask;
     mmio_writel(r.virt_base + GICR_IGROUPR0_IDX, group_reg);
+
+    for (unsigned i = 0; i < 8; ++i) {
+        mmio_writel(r.virt_base + GICR_IPRIORITYR0_IDX + i, 0xa0a0a0a0);
+    }
 
     gicr_wait_uwp(r.virt_base);
 

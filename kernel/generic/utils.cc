@@ -45,6 +45,10 @@ using namespace kernel::sched;
 using namespace kernel::paging;
 using namespace kernel::log;
 
+namespace std {
+    [[noreturn]] void terminate() noexcept { panic("std::terminate called"); }
+}
+
 void int_to_string(i64 n, u8 base, char *str, int &length)
 {
     char temp_str[65];
@@ -110,69 +114,6 @@ void t_write_bochs(const char *str, u64 length)
     }
 }
 
-void t_print_bochs(const char *str, ...)
-{
-    static Spinlock l;
-    Auto_Lock_Scope ll(l);
-
-    va_list arg;
-    va_start(arg, str);
-
-    char at        = str[0];
-    unsigned int i = 0;
-    while (at != '\0') {
-        u64 s = i;
-        while (true) {
-            if (at == '\0') {
-                va_end(arg);
-                if (i - s > 0) {
-                    t_write_bochs(str + s, i - s);
-                }
-                return;
-            }
-            if (at == '%')
-                break;
-            // term_write(str+i, 1);
-            at = str[++i];
-        }
-        if (i - s > 0) {
-            t_write_bochs(str + s, i - s);
-        }
-
-        at = str[++i]; // char next to %
-        char int_str_buffer[32];
-        int len = 0;
-        switch (at) {
-        case 'i': { // signed integer
-            i64 casted_arg = va_arg(arg, i64);
-            int_to_string(casted_arg, 10, int_str_buffer, len);
-            break;
-        }
-        case 'u': { // unsigned integer
-            u64 casted_arg = va_arg(arg, u64);
-            uint_to_string(casted_arg, 10, int_str_buffer, len);
-            break;
-        }
-        case 'x':
-        case 'h': { // hexa number
-            u64 casted_arg = va_arg(arg, u64);
-            uint_to_string(casted_arg, 16, int_str_buffer, len);
-            break;
-        }
-        case 's': {
-            const char *ss = va_arg(arg, const char *);
-            t_write_bochs(ss, strlen(ss));
-            break;
-        }
-        }
-
-        t_write_bochs(int_str_buffer, len);
-        at = str[++i];
-    }
-
-    va_end(arg);
-}
-
 void term_write(const klib::string &s) { global_logger.log(s); }
 
 extern "C" void allow_access_user();
@@ -184,7 +125,7 @@ ReturnStr<bool> copy_from_user(char *to, const char *from, size_t size)
     auto current_task = get_current_task();
     auto max_addr     = (uintptr_t)current_task->page_table->user_addr_max();
     uintptr_t addr    = (uintptr_t)from;
-    if (addr + size > max_addr or addr > (UINTPTR_MAX - size))
+    if ((max_addr && addr + size > max_addr) or addr > (UINTPTR_MAX - size))
         return Error(-EFAULT);
 
     return fast_copy_from_user(to, from, size);
@@ -207,7 +148,7 @@ ReturnStr<bool> copy_to_user(const char *from, char *to, size_t size)
     auto current_task = get_current_task();
     auto max_addr     = (uintptr_t)current_task->page_table->user_addr_max();
     uintptr_t addr    = (uintptr_t)to;
-    if (addr + size > max_addr or addr > (UINTPTR_MAX - size))
+    if ((max_addr && addr + size > max_addr) or addr > (UINTPTR_MAX - size))
         return Error(-EFAULT);
 
     return fast_copy_to_user(to, from, size);
@@ -226,6 +167,16 @@ void *memcpy(void *__restrict d, const void *__restrict s, size_t n)
     }
 
     return k;
+}
+
+void *memchr(const void *ptr, int ch, size_t count)
+{
+    const unsigned char *p = (const unsigned char *)ptr;
+    for (size_t i = 0; i < count; ++i) {
+        if (p[i] == (unsigned char)ch)
+            return (void *)(p + i);
+    }
+    return nullptr;
 }
 
 void *memmove(void *dest, const void *src, size_t n)
@@ -644,7 +595,7 @@ ReturnStr<bool> atomic_read_from_user(u32 *to, const u32 *from)
     auto max_addr     = (uintptr_t)current_task->page_table->user_addr_max();
     uintptr_t addr    = (uintptr_t)from;
     constexpr size_t size = sizeof(*from);
-    if (addr + size > max_addr or addr > (UINTPTR_MAX - size))
+    if ((max_addr && addr + size > max_addr) or addr > (UINTPTR_MAX - size))
         return Error(-EFAULT);
 
     assert(!(uintptr_t(to) & 0x3));

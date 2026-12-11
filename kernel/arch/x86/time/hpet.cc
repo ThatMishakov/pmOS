@@ -1,3 +1,4 @@
+#include <inttypes.h>
 #include <uacpi/tables.h>
 #include <uacpi/acpi.h>
 #include <kern_logger/kern_logger.hh>
@@ -223,8 +224,8 @@ void init_hpet()
 
     uacpi_table_unref(&table);
 
-    log::serial_logger.printf("Found HPET! Address 0x%lx, period %i, number %i\n", address, period, nnumber);
-    log::global_logger.printf("Found HPET! Address 0x%lx, period %i, number %i\n", address, period, nnumber);
+    log::serial_logger.printf("Found HPET! Address 0x%" PRIx64 ", period %u, number %u\n", address, period, nnumber);
+    log::global_logger.printf("Found HPET! Address 0x%" PRIx64 ", period %u, number %u\n", address, period, nnumber);
 
     phys_addr = address;
     min_clock_tick = period;

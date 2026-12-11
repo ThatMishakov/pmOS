@@ -28,6 +28,7 @@
  */
 
 #include "exceptions_managers.hh"
+#include <inttypes.h>
 
 #include <cpus/sse.hh>
 #include <kern_logger/kern_logger.hh>
@@ -74,9 +75,9 @@ static void print_registers(const Task_Regs &regs, Logger &logger)
     logger.printf(" => %%gs offset: 0x%lx\n", regs.gs);
     logger.printf(" => %%fs offset: 0x%lx\n", regs.fs);
 
-    logger.printf(" Entry type: %i\n", regs.entry_type);
+    logger.printf(" Entry type: %" PRIu64 "\n", regs.entry_type);
 
-    logger.printf(" Error code: 0x%lx\n", regs.int_err);
+    logger.printf(" Error code: 0x%" PRIx64 "\n", regs.int_err);
 }
 
 static void print_registers(TaskDescriptor *task, Logger &logger)
@@ -84,7 +85,7 @@ static void print_registers(TaskDescriptor *task, Logger &logger)
     if (not task)
         return;
 
-    logger.printf("Registers for task %i (%s)\n", task->task_id, task->name.c_str());
+    logger.printf("Registers for task %" PRIu64 " (%s)\n", task->task_id, task->name.c_str());
     print_registers(task->regs, logger);
 }
 
@@ -105,33 +106,33 @@ void print_kernel_int_stack_trace(Logger &logger)
 
 extern "C" void dbg_main(long code, NestedIntContext *kernel_ctx)
 {
-    t_print_bochs("Error! Kernel pagefault! 0x%x\n", code);
-    t_print_bochs("Registers:\n");
-    t_print_bochs(" => %%rdi: 0x%h\n", kernel_ctx->rdi);
-    t_print_bochs(" => %%rsi: 0x%h\n", kernel_ctx->rsi);
-    t_print_bochs(" => %%rdx: 0x%h\n", kernel_ctx->rdx);
-    t_print_bochs(" => %%rcx: 0x%h\n", kernel_ctx->rcx);
-    t_print_bochs(" => %%r8:  0x%h\n", kernel_ctx->r8);
-    t_print_bochs(" => %%r9:  0x%h\n", kernel_ctx->r9);
-    t_print_bochs(" => %%rax: 0x%h\n", kernel_ctx->rax);
-    t_print_bochs(" => %%r10: 0x%h\n", kernel_ctx->r10);
-    t_print_bochs(" => %%r11: 0x%h\n", kernel_ctx->r11);
-    t_print_bochs(" => %%rbx: 0x%h\n", kernel_ctx->rbx);
-    t_print_bochs(" => %%rbp: 0x%h\n", kernel_ctx->rbp);
-    t_print_bochs(" => %%r12: 0x%h\n", kernel_ctx->r12);
-    t_print_bochs(" => %%r13: 0x%h\n", kernel_ctx->r13);
-    t_print_bochs(" => %%r14: 0x%h\n", kernel_ctx->r14);
-    t_print_bochs(" => %%r15: 0x%h\n", kernel_ctx->r15);
-    t_print_bochs(" => %%rip: 0x%h\n", kernel_ctx->rip);
-    t_print_bochs(" => %%rsp: 0x%h\n", kernel_ctx->rsp);
-    t_print_bochs(" => %%rflags: 0x%h\n", kernel_ctx->rflags);
+    serial_logger.printf("Error! Kernel pagefault! 0x%lx\n", code);
+    serial_logger.printf("Registers:\n");
+    serial_logger.printf(" => %%rdi: 0x%lx\n", kernel_ctx->rdi);
+    serial_logger.printf(" => %%rsi: 0x%lx\n", kernel_ctx->rsi);
+    serial_logger.printf(" => %%rdx: 0x%lx\n", kernel_ctx->rdx);
+    serial_logger.printf(" => %%rcx: 0x%lx\n", kernel_ctx->rcx);
+    serial_logger.printf(" => %%r8:  0x%lx\n", kernel_ctx->r8);
+    serial_logger.printf(" => %%r9:  0x%lx\n", kernel_ctx->r9);
+    serial_logger.printf(" => %%rax: 0x%lx\n", kernel_ctx->rax);
+    serial_logger.printf(" => %%r10: 0x%lx\n", kernel_ctx->r10);
+    serial_logger.printf(" => %%r11: 0x%lx\n", kernel_ctx->r11);
+    serial_logger.printf(" => %%rbx: 0x%lx\n", kernel_ctx->rbx);
+    serial_logger.printf(" => %%rbp: 0x%lx\n", kernel_ctx->rbp);
+    serial_logger.printf(" => %%r12: 0x%lx\n", kernel_ctx->r12);
+    serial_logger.printf(" => %%r13: 0x%lx\n", kernel_ctx->r13);
+    serial_logger.printf(" => %%r14: 0x%lx\n", kernel_ctx->r14);
+    serial_logger.printf(" => %%r15: 0x%lx\n", kernel_ctx->r15);
+    serial_logger.printf(" => %%rip: 0x%lx\n", kernel_ctx->rip);
+    serial_logger.printf(" => %%rsp: 0x%lx\n", kernel_ctx->rsp);
+    serial_logger.printf(" => %%rflags: 0x%lx\n", kernel_ctx->rflags);
     // print_registers(kernel_interrupt_regs, bochs_logger);
     // print_kernel_int_stack_trace(bochs_logger);
 
     serial_logger.printf("Stack trace:\n");
     ulong *rbp = (ulong *)kernel_ctx->rbp;
     while (rbp) {
-        serial_logger.printf(" => 0x%h\n", rbp[1]);
+        serial_logger.printf(" => 0x%lx\n", rbp[1]);
         rbp = (ulong *)rbp[0];
     }
 
@@ -243,11 +244,12 @@ extern "C" void pagefault_manager(NestedIntContext *kernel_ctx, ulong err)
     }();
 
     if (result) {
-        t_print_bochs("Debug: Pagefault %h pid %i (%s) rip %h error %h returned "
-                      "error %i\n",
-                      virtual_addr, task->task_id, task->name.c_str(), task->regs.program_counter(), err, result);
-        global_logger.printf("Warning: Pagefault %h pid %i (%s) rip %h error "
-                             "%h -> %i killing process...\n",
+        serial_logger.printf("Debug: Pagefault %p pid %" PRIu64 " (%s) rip 0x%lx error 0x%lx "
+                             "returned error %" PRId64 "\n",
+                             virtual_addr, task->task_id, task->name.c_str(),
+                             task->regs.program_counter(), err, result);
+        global_logger.printf("Warning: Pagefault %p pid %" PRIu64 " (%s) rip 0x%lx error "
+                             "0x%lx -> %" PRId64 " killing process...\n",
                              virtual_addr, task->task_id, task->name.c_str(),
                              task->regs.program_counter(), err, result);
 
@@ -294,20 +296,20 @@ extern "C" void general_protection_fault_manager(NestedIntContext *kernel_ctx, u
 {
     if (kernel_ctx) {
         print_kernel_regs(kernel_ctx);
-        panic("General protection fault in kernel, error %x\n", err);
+        panic("General protection fault in kernel, error 0x%lx\n", err);
         return;
     }
 
     task_ptr task = get_cpu_struct()->current_task;
-    serial_logger.printf("!!! General Protection Fault (GP) error (segment) %h "
-                         "PID %i (%s) RIP %h CS %h... Killing the process\n",
+    serial_logger.printf("!!! General Protection Fault (GP) error (segment) 0x%" PRIx64 " "
+                         "PID %" PRIu64 " (%s) RIP 0x%lx CS 0x%x... Killing the process\n",
                          task->regs.int_err, task->task_id, task->name.c_str(),
                          task->regs.program_counter(),
                          1234); // task->regs.cs
     print_registers(get_cpu_struct()->current_task, serial_logger);
 
-    global_logger.printf("!!! General Protection Fault (GP) error (segment) %h "
-                         "PID %i (%s) RIP %h CS %h... Killing the process\n",
+    global_logger.printf("!!! General Protection Fault (GP) error (segment) 0x%" PRIx64 " "
+                         "PID %" PRIu64 " (%s) RIP 0x%lx CS 0x%x... Killing the process\n",
                          task->regs.int_err, task->task_id, task->name.c_str(),
                          task->regs.program_counter(), 1234);
     print_registers(get_cpu_struct()->current_task, global_logger);
@@ -326,12 +328,12 @@ extern "C" void overflow_manager(NestedIntContext *kernel_ctx, ulong)
     }
 
     task_ptr task = get_cpu_struct()->current_task;
-    serial_logger.printf("!!! Overflow error %h RIP %h RSP %h PID %h (%s)\n", task->regs.int_err,
-                         task->regs.program_counter(), task->regs.stack_pointer(), task->task_id,
-                         task->name.c_str());
-    global_logger.printf("!!! Overflow error %h RIP %h RSP %h PID %h (%s)\n", task->regs.int_err,
-                         task->regs.program_counter(), task->regs.stack_pointer(), task->task_id,
-                         task->name.c_str());
+    serial_logger.printf("!!! Overflow error 0x%" PRIx64 " RIP 0x%lx RSP 0x%lx PID %" PRIu64 " (%s)\n",
+                         task->regs.int_err, task->regs.program_counter(), task->regs.stack_pointer(),
+                         task->task_id, task->name.c_str());
+    global_logger.printf("!!! Overflow error 0x%" PRIx64 " RIP 0x%lx RSP 0x%lx PID %" PRIu64 " (%s)\n",
+                         task->regs.int_err, task->regs.program_counter(), task->regs.stack_pointer(),
+                         task->task_id, task->name.c_str());
     task->atomic_kill(128 + SIGFPE);
 
     kernel::sched::handle_scheduling();
@@ -346,10 +348,12 @@ extern "C" void simd_fp_exception_manager(NestedIntContext *kernel_ctx, ulong)
     }
 
     task_ptr task = get_cpu_struct()->current_task;
-    t_print_bochs("!!! SIMD FP Exception error %h RIP %h RSP %h PID %h (%s)\n", task->regs.int_err,
-                  task->regs.program_counter(), task->regs.stack_pointer(), task->task_id,
-                  task->name.c_str());
-    global_logger.printf("!!! SIMD FP Exception error %h RIP %h RSP %h PID %h (%s)\n",
+    serial_logger.printf("!!! SIMD FP Exception error 0x%" PRIx64 " RIP 0x%lx RSP 0x%lx PID %" PRIu64
+                         " (%s)\n",
+                         task->regs.int_err, task->regs.program_counter(),
+                         task->regs.stack_pointer(), task->task_id, task->name.c_str());
+    global_logger.printf("!!! SIMD FP Exception error 0x%" PRIx64 " RIP 0x%lx RSP 0x%lx PID %" PRIu64
+                         " (%s)\n",
                          task->regs.int_err, task->regs.program_counter(),
                          task->regs.stack_pointer(), task->task_id, task->name.c_str());
     task->atomic_kill(128 + SIGFPE);
@@ -366,10 +370,10 @@ extern "C" void invalid_opcode_manager(NestedIntContext *kernel_ctx, ulong)
     }
 
     task_ptr task = get_cpu_struct()->current_task;
-    serial_logger.printf("!!! Invalid op-code (UD) instr %h task %i (%s)\n",
+    serial_logger.printf("!!! Invalid op-code (UD) instr 0x%lx task %" PRIu64 " (%s)\n",
                          get_cpu_struct()->current_task->regs.program_counter(), task->task_id,
                          task->name.c_str());
-    global_logger.printf("!!! Invalid op-code (UD) instr %h\n",
+    global_logger.printf("!!! Invalid op-code (UD) instr 0x%lx\n",
                          get_cpu_struct()->current_task->regs.program_counter());
     task->atomic_kill(128 + SIGILL);
 
@@ -385,11 +389,13 @@ extern "C" void stack_segment_fault_manager(NestedIntContext *kernel_ctx, ulong)
     }
 
     task_ptr task = get_cpu_struct()->current_task;
-    serial_logger.printf("!!! Stack-Segment Fault error %lx RIP %lx RSP %lx PID %h (%s)\n",
-                  task->regs.int_err, task->regs.program_counter(), task->regs.stack_pointer(),
-                  task->task_id, task->name.c_str());
-    global_logger.printf("!!! Stack-Segment Fault error %lx RIP %lx RSP %lx\n", task->regs.int_err,
-                         task->regs.program_counter(), task->regs.stack_pointer());
+    serial_logger.printf("!!! Stack-Segment Fault error 0x%" PRIx64 " RIP 0x%lx RSP 0x%lx PID %" PRIu64
+                         " (%s)\n",
+                         task->regs.int_err, task->regs.program_counter(), task->regs.stack_pointer(),
+                         task->task_id, task->name.c_str());
+    global_logger.printf("!!! Stack-Segment Fault error 0x%" PRIx64 " RIP 0x%lx RSP 0x%lx\n",
+                         task->regs.int_err, task->regs.program_counter(),
+                         task->regs.stack_pointer());
     task->atomic_kill(128 + SIGSEGV);
 
     kernel::sched::handle_scheduling();
@@ -399,7 +405,7 @@ extern "C" void double_fault_manager(NestedIntContext *kernel_ctx, ulong err)
 {
     if (kernel_ctx) {
         print_kernel_regs(kernel_ctx);
-        panic("Double fault in kernel, error %x\n", err);
+        panic("Double fault in kernel, error 0x%lx\n", err);
         return;
     }
 
@@ -413,12 +419,12 @@ void breakpoint_manager(NestedIntContext *kernel_ctx, ulong err)
 
 void unhandled_exception_manager(NestedIntContext *kernel_ctx, ulong err)
 {
-    panic("Unhandled exception! Int code %i error %i\n", kernel_ctx->fred_int_code, err);
+    panic("Unhandled exception! Int code %" PRIu64 " error 0x%lx\n", kernel_ctx->fred_int_code, err);
 }
 
 void nmi_handler(NestedIntContext *kernel_ctx, ulong err)
 {
-    panic("NMI received! Error code %i\n", err);
+    panic("NMI received! Error code 0x%lx\n", err);
 }
 
 extern "C" void division_error_manager(NestedIntContext *kernel_ctx, ulong)
@@ -430,12 +436,12 @@ extern "C" void division_error_manager(NestedIntContext *kernel_ctx, ulong)
     }
 
     task_ptr task = get_cpu_struct()->current_task;
-    serial_logger.printf("!!! Division error %h RIP %h RSP %h PID %h (%s)\n", task->regs.int_err,
-                         task->regs.program_counter(), task->regs.stack_pointer(), task->task_id,
-                         task->name.c_str());
-    global_logger.printf("!!! Division error %h RIP %h RSP %h PID %h (%s)\n", task->regs.int_err,
-                         task->regs.program_counter(), task->regs.stack_pointer(), task->task_id,
-                         task->name.c_str());
+    serial_logger.printf("!!! Division error 0x%" PRIx64 " RIP 0x%lx RSP 0x%lx PID %" PRIu64 " (%s)\n",
+                         task->regs.int_err, task->regs.program_counter(), task->regs.stack_pointer(),
+                         task->task_id, task->name.c_str());
+    global_logger.printf("!!! Division error 0x%" PRIx64 " RIP 0x%lx RSP 0x%lx PID %" PRIu64 " (%s)\n",
+                         task->regs.int_err, task->regs.program_counter(), task->regs.stack_pointer(),
+                         task->task_id, task->name.c_str());
     print_registers(task, serial_logger);
     print_stack_trace(task, serial_logger);
     task->atomic_kill(128 + SIGFPE);

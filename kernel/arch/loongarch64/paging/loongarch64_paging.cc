@@ -543,6 +543,10 @@ void flush_tlb_kernel()
     flush_tlb();
 }
 
+void arch_tlb_flush_begin(bool)
+{
+}
+
 void arch_tlb_finalize(bool)
 {
 }

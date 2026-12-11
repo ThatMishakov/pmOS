@@ -1,3 +1,4 @@
+#include <inttypes.h>
 #include <uacpi/acpi.h>
 #include <uacpi/tables.h>
 #include <cpus/sse.hh>
@@ -217,11 +218,11 @@ void init_per_cpu(u64 lapic_id)
 
     auto r = init_idle(c);
     if (r)
-        panic("Failed to initialize idle task: %i\n", r);
+        panic("Failed to initialize idle task: %" PRId64 "\n", r);
 
     auto t = proc::TaskGroup::create_for_task(c->idle_task);
     if (!t.success())
-        panic("Failed to create task group for kernel: %i\n", t.result);
+        panic("Failed to create task group for kernel: %" PRId64 "\n", t.result);
     proc::kernel_tasks = t.val;
 
     c->current_task = c->idle_task;
@@ -339,12 +340,12 @@ CPU_Info *prepare_cpu(u32 lapic_id)
 
     auto r = init_idle(c);
     if (r)
-        panic("Failed to initialize idle task: %i\n", r);
+        panic("Failed to initialize idle task: %" PRId64 "\n", r);
     c->current_task = c->idle_task;
 
     assert(proc::kernel_tasks);
     if (auto t = proc::kernel_tasks->atomic_register_task(c->idle_task); t)
-        panic("Failed to add idle task to the kernel process group: %i\n", t);
+        panic("Failed to add idle task to the kernel process group: %" PRId64 "\n", t);
 
     c->online = false;
 
@@ -630,6 +631,10 @@ namespace kernel::paging {
 u64 arch_phys_addr_limit()
 {
     return (u64)1 << max_memory_bits;
+}
+
+void arch_tlb_flush_begin(bool)
+{
 }
 
 void arch_tlb_finalize(bool)

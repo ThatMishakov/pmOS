@@ -1,3 +1,4 @@
+#include <inttypes.h>
 #include <types.hh>
 #include <memory/paging.hh>
 #include "kernel_pages.hh"
@@ -21,7 +22,7 @@ using namespace kernel::ia32::paging;
 
 phys_addr_t kernel::paging::kernel_phys_base = 0;
 
-#ifdef __i386__
+#if __LONG_WIDTH__ == 32
 #define ELF_BITNESS R_LARCH_32
 #else
 #define ELF_BITNESS R_LARCH_64
@@ -198,7 +199,8 @@ void kernel::init_pmm(ptable_top_ptr_t kernel_pt_top)
         }
         #endif
 
-        serial_logger.printf("Setting up PMM region %lh - %lh\n", first_addr, last_addr);
+        serial_logger.printf("Setting up PMM region 0x%" PRIx64 " - 0x%" PRIx64 "\n",
+                             static_cast<u64>(first_addr), static_cast<u64>(last_addr));
 
         if (size == 0)
             return;
@@ -248,7 +250,10 @@ void kernel::init_pmm(ptable_top_ptr_t kernel_pt_top)
         auto virt_addr =
             vmm::kernel_space_allocator.virtmem_alloc(page_struct_page_size / PAGE_SIZE);
 
-        serial_logger.printf("Mapping page structs for region %lh - %lh at phys %lh to virt %p\n", first_addr, last_addr, phys_addr, virt_addr);
+        serial_logger.printf("Mapping page structs for region 0x%" PRIx64 " - 0x%" PRIx64
+                             " at phys 0x%" PRIx64 " to virt %p\n",
+                             static_cast<u64>(first_addr), static_cast<u64>(last_addr),
+                             static_cast<u64>(phys_addr), virt_addr);
 
         Page_Table_Arguments args = {
             .readable           = true,
@@ -476,7 +481,9 @@ void kernel::init_pmm(ptable_top_ptr_t kernel_pt_top)
     if (phys_memory_limit != 0 and below_1g_region_end > phys_memory_limit)
         below_1g_region_end = phys_memory_limit;
 
-    serial_logger.printf("Temp pool region: %lx - %lx\n", temp_alloc_base, temp_alloc_base + temp_alloc_size);        
+    serial_logger.printf("Temp pool region: 0x%" PRIx64 " - 0x%" PRIx64 "\n",
+                         static_cast<u64>(temp_alloc_base),
+                         static_cast<u64>(temp_alloc_base + temp_alloc_size));
     assert(below_1g_region_end >= (temp_alloc_base + temp_alloc_size));
     phys_addr_t size = memory_map[temp_alloc_entry_id].size / PAGE_SIZE;
     #else

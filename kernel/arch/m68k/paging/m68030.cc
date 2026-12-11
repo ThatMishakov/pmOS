@@ -29,8 +29,6 @@ static constexpr u32 ACTUAL_MASK = 0xfffff000; // 4KB mask
 
 using namespace kernel::paging;
 
-static u32 kernel_page_table = 0;
-
 static bool cache_inhibit(kernel::paging::Page_Table_Arguments arg)
 {
     switch (arg.cache_policy) {
@@ -127,27 +125,15 @@ kresult_t m68030_unmap_page(ptable_top_ptr_t page_table, kernel::paging::TLBShoo
     return 0;
 }
 
-kresult_t m68030_unmap_kernel_page(kernel::paging::TLBShootdownContext &ctx, void *virt_addr, bool free)
-{
-    return m68030_unmap_page(kernel_page_table, ctx, virt_addr, free);
-}
-
-u32 m68030_kernel_page_table()
-{
-    return kernel_page_table;
-}
-
 void m68030_apply_page_table(phys_addr_t page_table)
 {
-    kernel_page_table = page_table;
-
     u64 srp = page_table;
-    srp |= (u64)8000 << 48; // limit
+    srp |= (u64)0x8000 << 48; // limit
     srp |= (u64)DESCRIPTOR_SHORT << 32; // type
     asm volatile("pmove %0, %%srp" : : "m"(srp) : "memory");
 }
 
-klib::shared_ptr<M68030PageTable> M68030PageTable::create_empty(unsigned flags)
+klib::shared_ptr<M68030PageTable> M68030PageTable::create_empty(unsigned)
 {
     klib::shared_ptr<M68030PageTable> table = klib::unique_ptr<M68030PageTable>(new M68030PageTable());
     if (!table)
@@ -177,11 +163,6 @@ klib::shared_ptr<Page_Table> M68030PageTable::create_clone()
     return {};
 }
 
-kresult_t M68030PageTable::map(phys_addr_t page_addr, void *virt_addr, Page_Table_Arguments arg)
-{
-    return m68030_map_page(table_root, page_addr, virt_addr, arg);
-}
-
 template <typename T>
 static T alignup(T value, size_t alignment)
 {
@@ -196,7 +177,7 @@ void m68030_invalidate_range(phys_addr_t page_table, kernel::paging::TLBShootdow
 
     u32 limit        = u32(virt_addr) + size_bytes;
     u32 first_a_idx = (u32(virt_addr) >> 22) & 0x3FF;
-    u32 end_aligned  = alignup((u32(virt_addr) + size_bytes), 22);
+    u32 end_aligned  = alignup((u32(virt_addr) + size_bytes), 1u << 22);
     u32 last_idx     = (end_aligned >> 22) & 0x3FF;
     if (last_idx == 0 && end_aligned != (u32)virt_addr)
         last_idx = 1024;
@@ -244,20 +225,17 @@ void M68030PageTable::invalidate_range(kernel::paging::TLBShootdownContext &ctx,
 void M68030PageTable::invalidate_tlb(void *page)
 {
     m68030_flush_user_page(page);
-    flush_i_d();
 }
 
 void M68030PageTable::invalidate_tlb(void *start, size_t size)
 {
     for (phys_addr_t i = 0; i < size; i += PAGE_SIZE)
         m68030_flush_user_page((void *)((char *)start + i));
-    flush_i_d();
 }
 
 void M68030PageTable::tlb_flush_all()
 {
     m68030_flush_user_all();
-    flush_i_d();
 }
 
 Page_Info M68030PageTable::get_page_mapping(void *virt_addr) const
@@ -365,8 +343,8 @@ void m68030_temp_mapper_init(M68K_Temp_Mapper *mapper, void *virt_addr, u32 kern
     auto b_phys = a_entry & TABLE_MASK;
     auto b_table = m.map(b_phys);
 
-    auto entry = b_phys | DESCRIPTOR_SHORT;
-    __atomic_store_n(mapper->pt_mapped + start_index, entry, __ATOMIC_RELAXED);
+    auto entry = b_phys | DESCRIPTOR_PAGE;
+    __atomic_store_n(b_table + start_index, entry, __ATOMIC_RELAXED);
     mapper->pt_mapped = (u32 *)virt_addr;
 }
 

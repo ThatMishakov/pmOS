@@ -432,7 +432,7 @@ public:
     inline bool is_in_kernel_space(void *virt_addr)
     {
         auto addr_max = user_addr_max();
-        return !addr_max || virt_addr >= addr_max;
+        return !addr_max && virt_addr >= addr_max;
     }
 
     /**
@@ -610,6 +610,7 @@ void flush_tlb_kernel();
 void online_cpu(sched::CPU_Info *cpu);
 void offline_cpu(sched::CPU_Info *cpu);
 
+void arch_tlb_flush_begin(bool for_kernel);
 void arch_tlb_finalize(bool for_kernel);
 bool arch_tlb_dont_ipi();
 

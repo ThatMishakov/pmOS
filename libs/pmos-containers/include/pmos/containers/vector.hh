@@ -194,6 +194,17 @@ constexpr const T &vector<T, Allocator>::front() const noexcept
 }
 
 template<class T, class Allocator>
+constexpr T &vector<T, Allocator>::back() noexcept
+{
+    return storage_[size_ - 1];
+}
+template<class T, class Allocator>
+constexpr const T &vector<T, Allocator>::back() const noexcept
+{
+    return storage_[size_ - 1];
+}
+
+template<class T, class Allocator>
 constexpr T *vector<T, Allocator>::get(size_type pos) noexcept
 {
     if (pos >= size_)
@@ -346,15 +357,62 @@ vector<T, Allocator>::insert(const_iterator pos, size_type count, const T &value
     size_t idx = static_cast<size_t>(pos - storage_);
     size_t current_size = size_;
 
+    if (count == 0)
+        return storage_ + idx;
+
     if (!add_capacity(count))
         return end();
 
-    for (size_t i = current_size; i > idx; --i)
-        new (&storage_[i + count - 1]) T(std::move(storage_[i - 1]));
+    for (size_t i = current_size; i > idx; --i) {
+        size_t dst = i + count - 1;
+        if (dst < current_size)
+            storage_[dst] = std::move(storage_[i - 1]);
+        else
+            new (&storage_[dst]) T(std::move(storage_[i - 1]));
+    }
 
     size_t up_to = idx + count;
-    for (size_t i = idx; i < up_to; ++i)
-        storage_[i] = value;
+    for (size_t i = idx; i < up_to; ++i) {
+        if (i < current_size)
+            storage_[i] = value;
+        else
+            new (&storage_[i]) T(value);
+    }
+
+    size_ = current_size + count;
+    return storage_ + idx;
+}
+
+template<class T, class Allocator>
+template<class InputIt>
+constexpr typename vector<T, Allocator>::iterator
+vector<T, Allocator>::insert(const_iterator pos, InputIt first, InputIt last) noexcept
+{
+    size_t idx = static_cast<size_t>(pos - storage_);
+    size_t current_size = size_;
+
+    size_t count = static_cast<size_t>(std::distance(first, last));
+    if (count == 0)
+        return storage_ + idx;
+
+    if (!add_capacity(count))
+        return end();
+
+    for (size_t i = current_size; i > idx; --i) {
+        size_t dst = i + count - 1;
+        if (dst < current_size)
+            storage_[dst] = std::move(storage_[i - 1]);
+        else
+            new (&storage_[dst]) T(std::move(storage_[i - 1]));
+    }
+
+    size_t up_to = idx + count;
+    for (size_t i = idx; i < up_to; ++i, ++first) {
+        if (i < current_size)
+            storage_[i] = *first;
+        else
+            new (&storage_[i]) T(*first);
+    }
 
     size_ = current_size + count;
     return storage_ + idx;
@@ -424,6 +482,21 @@ vector<T, Allocator>::erase(
 
     size_ = new_size;
     return begin() + start;
+}
+
+template<class T, class Allocator>
+constexpr typename vector<T, Allocator>::iterator
+vector<T, Allocator>::erase(
+    const_iterator it) noexcept
+{
+    return erase(it, it + 1);
+}
+
+template<class T, class Allocator>
+constexpr void
+vector<T, Allocator>::pop_back() noexcept
+{
+    storage_[--size_].~T();
 }
 
 template<class T, class Allocator>

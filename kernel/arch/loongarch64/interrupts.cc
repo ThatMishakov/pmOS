@@ -1,4 +1,5 @@
 #include <csr.hh>
+#include <inttypes.h>
 #include <interrupts.hh>
 #include <kern_logger/kern_logger.hh>
 #include <loongarch_asm.hh>
@@ -242,12 +243,12 @@ void page_fault(u32 error)
         static Spinlock print_lock;
         Auto_Lock_Scope lock(print_lock);
 
-        serial_logger.printf("Warning: Pagefault %h pid %i (%s) rip %h error "
-                             "%h -> %i killing process...\n",
+        serial_logger.printf("Warning: Pagefault %p pid %" PRIu64 " (%s) pc 0x%" PRIx64
+                             " badv 0x%" PRIx64 " -> %" PRId64 " killing process...\n",
                              virt_addr, task->task_id, task->name.c_str(), task->regs.pc, badv,
                              result.result);
-        global_logger.printf("Warning: Pagefault %h pid %i (%s) pc %h error %h "
-                             "-> %i killing process...\n",
+        global_logger.printf("Warning: Pagefault %p pid %" PRIu64 " (%s) pc 0x%" PRIx64
+                             " badv 0x%" PRIx64 " -> %" PRId64 " killing process...\n",
                              virt_addr, task->task_id, task->name.c_str(), task->regs.pc, badv,
                              result.result);
         print_registers(&task->regs, global_logger);
