@@ -253,7 +253,7 @@ static std::string_view next_line(std::string_view &text)
         text = {};
         return line;
     }
-    auto line = text.substr(0, nl);
+    std::string_view line(text.data(), nl);
     text.remove_prefix(nl + 1);
     return line;
 }
@@ -298,8 +298,8 @@ static void parse_manifest(std::span<const char> data, F &&on_entry)
         if (eq == std::string_view::npos)
             continue;
 
-        auto key = trim_ws(line.substr(0, eq));
-        auto val = unquote(trim_ws(line.substr(eq + 1)));
+        auto key = trim_ws({line.data(), eq});
+        auto val = unquote(trim_ws({line.data() + eq + 1, line.size() - eq - 1}));
 
         if (key == "path")
             cur.path = val;
