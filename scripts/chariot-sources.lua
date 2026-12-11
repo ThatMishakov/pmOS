@@ -80,7 +80,7 @@ return {
     ["gcc"] = function()
         return Source {
             name = "gcc",
-            Git("https://gitlab.com/mishakov/gcc-pmos.git", "8777a987448d513d4d32fe3b4d2c225851a39e97"),
+            Git("https://gitlab.com/mishakov/gcc-pmos.git", "7a60a6559c2f5f51030664c66731f258b411cf73"),
             patches = { "recipes/gcc/patches/0002-libstdc++-v3-pmos-shared.patch", "recipes/gcc/patches/0003-loongarch-pmos-bootstrap-crt.patch", "recipes/gcc/patches/0004-loongarch-pmos-driver-options.patch" },
         }
     end,
