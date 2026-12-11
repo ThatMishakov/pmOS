@@ -1,6 +1,6 @@
 # pmOS
 
-A small (hobby) multiserver microkernel operating system for RISC-V, AArch64, LoongArch and x86 (i686 and x86_64), using a homemade kernel and userspace, and [mlibc](https://github.com/managarm/mlibc) as the main C library, partially developed as my end of degree project. The goal of the project is to make a general purpose operating system, with the objective of learning and being suitable for development and exploration of the RISC-V and X86 platforms. The microkernel is mostly written in C++, and the userspace is in a mixture of C, C++ and Rust (and ASM where needed). The kernel is bootable with [limine bootloader](https://limine-bootloader.org/), [Hyper bootloader](https://github.com/UltraOS/Hyper) and multiboot2 on their supported architectures.
+A small (hobby) multiserver microkernel operating system for RISC-V, AArch64, LoongArch, x86 (i686 and x86_64) and m68k, using a homemade kernel and userspace, and [mlibc](https://github.com/managarm/mlibc) as the main C library, partially developed as my end of degree project. The goal of the project is to make a general purpose operating system, with the objective of learning and being suitable for development and exploration of the RISC-V and X86 platforms. The microkernel is mostly written in C++, and the userspace is in a mixture of C, C++ and Rust (and ASM where needed). The kernel is bootable with [limine bootloader](https://limine-bootloader.org/), [Hyper bootloader](https://github.com/UltraOS/Hyper) and multiboot2 on their supported architectures.
 
 The kernel supports multithreading and preemptive multitasking with SMP (on all supported architectures), asynchronous message passing with capabilities, and virtual memory with lazy allocation and copy-on-write. Userspace drivers and servers support basic system initialization and device discovery (with ACPI and very basic DTs support). With that, the OS can currently run programs such as Bash and coreutils over uart (ns16550 and pl011), loaded from an ext4 partition on an AHCI or NVMe disk, and has been tested bare metal on numerous x86 PCs and also some AArch64 SBCs.
 
@@ -42,6 +42,7 @@ make qemu-aarch64         # AArch64, Hyper
 make qemu-x86             # amd64, Hyper
 make qemu-i686            # ia32, Hyper
 make qemu-loongarch64     # LoongArch64, Limine
+make qemu-m68k            # m68k, LISP
 ```
 
 To build without running QEMU, use an image target such as
@@ -70,14 +71,17 @@ build-directory caching belong in `.chariot.toml`; see the
 1. Get better read-write filesystem drivers (UDF, ext4, FAT32, etc.)
 2. Implement working set for virtual memory (swap and page replacement)
 3. Implement whatever is needed to port programs
+4. Implement more drivers (virtio stuff, USB, networking, etc.)
+
+m68k port is also currently incomplete because of missing virtio drivers and some features.
 
 ## Dependencies
 
 The following libraries have been used in the project, possibly containing their own licenses:
 - [smoldtb](/kernel/smoldtb/)
-- [flanterm](/terminald/flanterm/)
+- [flanterm](/userspace/terminald/flanterm/)
 - dlmalloc in kernel
-- [uACPI](/devicesd/generic/uACPI/)
+- [uACPI](/userspace/devicesd/generic/uACPI/)
 
 ## License
 
