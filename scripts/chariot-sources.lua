@@ -80,7 +80,7 @@ return {
     ["gcc"] = function()
         return Source {
             name = "gcc",
-            Git("https://gitlab.com/mishakov/gcc-pmos.git", "122a0d03acf08d064b3e51bd60a76429edcdd2e5"),
+            Git("https://gitlab.com/mishakov/gcc-pmos.git", "8777a987448d513d4d32fe3b4d2c225851a39e97"),
             patches = { "recipes/gcc/patches/0002-libstdc++-v3-pmos-shared.patch", "recipes/gcc/patches/0003-loongarch-pmos-bootstrap-crt.patch", "recipes/gcc/patches/0004-loongarch-pmos-driver-options.patch" },
         }
     end,
@@ -125,7 +125,7 @@ return {
    ["lisp"] = function()
     return Source {
             name = "lisp",
-            Git("https://github.com/DeanoBurrito/lisp.git", "8abecff982fdce7d451082a361d68db303d08d1c"),
+            Git("https://github.com/DeanoBurrito/lisp.git", "7e8fea6e07e86ec27032ccfc0d26177bf4fb0c93"),
             dependencies = { "build-essential", "curl", "ca-certificates" },
             prepare = [[make -C "${SOURCE_DIR}" bootstrap]],
         }

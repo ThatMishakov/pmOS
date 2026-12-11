@@ -432,7 +432,7 @@ public:
     inline bool is_in_kernel_space(void *virt_addr)
     {
         auto addr_max = user_addr_max();
-        return !addr_max || virt_addr >= addr_max;
+        return !addr_max && virt_addr >= addr_max;
     }
 
     /**

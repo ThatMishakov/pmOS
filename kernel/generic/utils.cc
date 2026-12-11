@@ -125,7 +125,7 @@ ReturnStr<bool> copy_from_user(char *to, const char *from, size_t size)
     auto current_task = get_current_task();
     auto max_addr     = (uintptr_t)current_task->page_table->user_addr_max();
     uintptr_t addr    = (uintptr_t)from;
-    if (addr + size > max_addr or addr > (UINTPTR_MAX - size))
+    if ((max_addr && addr + size > max_addr) or addr > (UINTPTR_MAX - size))
         return Error(-EFAULT);
 
     return fast_copy_from_user(to, from, size);
@@ -148,7 +148,7 @@ ReturnStr<bool> copy_to_user(const char *from, char *to, size_t size)
     auto current_task = get_current_task();
     auto max_addr     = (uintptr_t)current_task->page_table->user_addr_max();
     uintptr_t addr    = (uintptr_t)to;
-    if (addr + size > max_addr or addr > (UINTPTR_MAX - size))
+    if ((max_addr && addr + size > max_addr) or addr > (UINTPTR_MAX - size))
         return Error(-EFAULT);
 
     return fast_copy_to_user(to, from, size);
@@ -595,7 +595,7 @@ ReturnStr<bool> atomic_read_from_user(u32 *to, const u32 *from)
     auto max_addr     = (uintptr_t)current_task->page_table->user_addr_max();
     uintptr_t addr    = (uintptr_t)from;
     constexpr size_t size = sizeof(*from);
-    if (addr + size > max_addr or addr > (UINTPTR_MAX - size))
+    if ((max_addr && addr + size > max_addr) or addr > (UINTPTR_MAX - size))
         return Error(-EFAULT);
 
     assert(!(uintptr_t(to) & 0x3));

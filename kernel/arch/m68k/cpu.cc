@@ -122,6 +122,7 @@ void init_scheduling_on_bsp()
     __atomic_add_fetch(&kernel_pt_active_cpus_count[i->kernel_pt_generation], 1, __ATOMIC_RELAXED);
 
     memory::init_rcu();
+    sched::other_cpus_online = true;
 
     init_timer();
 

@@ -345,6 +345,7 @@ void kernel::pmm::free_page(Page *p) noexcept
             } else {
                 next->rcu_state.pages_to_free = next_size;
             }
+            num_of_pages = max_pages;
         }
 
         {

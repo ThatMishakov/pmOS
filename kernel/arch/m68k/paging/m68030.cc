@@ -133,7 +133,7 @@ void m68030_apply_page_table(phys_addr_t page_table)
     asm volatile("pmove %0, %%srp" : : "m"(srp) : "memory");
 }
 
-klib::shared_ptr<M68030PageTable> M68030PageTable::create_empty(unsigned flags)
+klib::shared_ptr<M68030PageTable> M68030PageTable::create_empty(unsigned)
 {
     klib::shared_ptr<M68030PageTable> table = klib::unique_ptr<M68030PageTable>(new M68030PageTable());
     if (!table)

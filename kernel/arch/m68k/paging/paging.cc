@@ -302,6 +302,9 @@ void apply_page_table(ptable_top_ptr_t page_table)
 {
     m68k::paging::kernel_page_table = page_table;
 
+    set_sfc(1);
+    set_dfc(1);
+
     switch (kernel::m68k::cpu_kind) {
     case kernel::m68k::CpuKind::M68020:
     case kernel::m68k::CpuKind::M68030:

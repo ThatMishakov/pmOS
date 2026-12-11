@@ -241,7 +241,7 @@ std::array<syscall_function, 74> syscall_table = {
     syscall_sleep,
     syscall_restrict_right,
     syscall_set_tcb,
-    nullptr,
+    syscall_get_tcb,
     syscall_get_process_id,
     syscall_right_for_task_group,
     syscall_terminate_process,
@@ -3132,6 +3132,15 @@ void syscall_set_tcb(TaskDescriptor *task)
     #endif
 
     syscall_success(task);
+}
+
+void syscall_get_tcb(TaskDescriptor *task)
+{
+    #if defined(__x86_64__) || defined(__i386__)
+    save_segments(task);
+    #endif
+
+    syscall_return(task) = task->regs.thread_pointer();
 }
 
 void syscall_clone(TaskDescriptor *task)

@@ -451,7 +451,7 @@ void M68040PageTable::tlb_flush_all()
     m68040_flush_non_global();
 }
 
-klib::shared_ptr<M68040PageTable> M68040PageTable::create_empty(unsigned flags)
+klib::shared_ptr<M68040PageTable> M68040PageTable::create_empty(unsigned)
 {
     klib::shared_ptr<M68040PageTable> table = klib::unique_ptr<M68040PageTable>(new M68040PageTable());
     if (!table)

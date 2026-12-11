@@ -37,10 +37,11 @@ for SERVICE in $SERVICES; do
 done
 
 # Copy libraries
+mkdir -p "$OUT_BOOT_DIR/usr/lib"
 for LIBRARY in ${LIBRARIES:-}; do
     echo "Copying library $LIBRARY..."
     LIBRARY_FILE=${LIBRARY##*/}
-    cp -L "$SYSROOT/$LIBRARY" "$OUT_BOOT_DIR/$LIBRARY_FILE"
+    cp -L "$SYSROOT/$LIBRARY" "$OUT_BOOT_DIR/usr/lib/$LIBRARY_FILE"
 done
 
 CPIO_FILE="$STAGE_DIR/initrd.cpio"

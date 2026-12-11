@@ -298,6 +298,9 @@ void syscall_restrict_right(TaskDescriptor *task);
 void syscall_set_tcb(TaskDescriptor *task);
 // Parameters: ulong tcb_address
 
+void syscall_get_tcb(TaskDescriptor *task);
+// Parameters: none
+
 void syscall_clone(TaskDescriptor *task);
 // Parameters: u64 task_id
 

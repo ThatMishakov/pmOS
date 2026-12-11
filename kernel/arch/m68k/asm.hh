@@ -119,3 +119,11 @@ static inline void set_dfc(unsigned long dfc)
         : "r"(dfc)
         : "memory");
 }
+static inline void set_sfc(unsigned long sfc)
+{
+    asm volatile(
+        "movec %0,%%sfc\n\t"
+        :
+        : "r"(sfc)
+        : "memory");
+}

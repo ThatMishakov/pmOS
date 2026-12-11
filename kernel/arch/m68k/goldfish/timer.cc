@@ -6,7 +6,7 @@
 
 using namespace kernel;
 
-constexpr u32 TIMER_PHYS = 0;
+constexpr u32 TIMER_PHYS = 0xff006000;
 
 u32 *timer_virt = nullptr;
 

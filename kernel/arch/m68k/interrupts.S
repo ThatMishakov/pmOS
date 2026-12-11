@@ -47,10 +47,9 @@ interrupt_entry:
     beq userspace_task
 
 
-    lea.l 16(%a0), %a0 | Current task
-    move.l %sp, 60(%a0)
-    
+    move.l 16(%a0), %a0 | Current task
     save_regs
+    move.l %sp, 60(%a0)
 
     move.l cpu_struct+4(%pc), %sp
 
@@ -59,12 +58,12 @@ interrupt_entry:
     jmp return_from_user
 
 userspace_task:
-    lea.l 16(%a0), %a0 | Current task
+    move.l 16(%a0), %a0 | Current task
+
+    save_regs
 
     movec   %usp, %a1
     move.l %a1, 60(%a0) | Save user stack pointer
-
-    save_regs
 
     bsr user_exception_handler
 

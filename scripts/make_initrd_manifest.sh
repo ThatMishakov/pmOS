@@ -15,6 +15,7 @@ name = "init-config"
 EOF
 }
 
+# TODO: Add a separate path entry here
 write_library_entry() {
     FILE="$1"
     NAME="$2"
@@ -22,7 +23,7 @@ write_library_entry() {
     LIBPATH="$3"
     cat <<EOF >> "$FILE"
 [module]
-path = "/$NAME"
+path = "/${LIBPATH}/${NAME}"
 name = "file"
 
 EOF

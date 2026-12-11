@@ -26,7 +26,12 @@ void init_page_mask() {
     page_mask = getpagesize() - 1;
 }
 
-#define ELF_ENDIANNESS 1
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+#define ELF_ENDIANNESS ELFDATA2MSB
+#else
+#define ELF_ENDIANNESS ELFDATA2LSB
+#endif
+
 #ifdef __x86_64__
 #define ELF_INSTR_SET EM_X86_64
 #elif defined(__i386__)
