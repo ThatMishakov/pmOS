@@ -449,10 +449,10 @@ public:
      * table
      */
     template <typename T = Page_Table>
-    requires requires(T &pt, ptable_top_ptr_t root) { pt.init_captured(root); }
-    static klib::shared_ptr<Page_Table> capture_initial(ptable_top_ptr_t root)
+        requires requires(T &pt, ptable_top_ptr_t root) { pt.init_captured(root); }
+    static klib::shared_ptr<T> capture_initial(ptable_top_ptr_t root)
     {
-        klib::shared_ptr<Page_Table> t = klib::unique_ptr<Page_Table>(new Page_Table());
+        klib::shared_ptr<T> t = klib::unique_ptr<T>(new T());
         if (!t)
             return nullptr;
 

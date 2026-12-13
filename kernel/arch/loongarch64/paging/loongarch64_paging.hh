@@ -1,6 +1,5 @@
 #pragma once
-#include <memory/mem_object.hh> // ???
-#include <memory/paging.hh>
+#include <memory/paging_defs.hh>
 #include <types.hh>
 
 namespace kernel::loongarch64::paging
@@ -38,39 +37,10 @@ kernel::paging::Memory_Type pte_cache_policy(u64);
 
 bool pde_valid(u64 pde);
 
-class LoongArch64_Page_Table final: public ::kernel::paging::Page_Table
+class LoongArch64_Page_Table
 {
 public:
-    // Gets the page table by its ID
-    static klib::shared_ptr<LoongArch64_Page_Table> get_page_table(u64 id) noexcept;
-
-    /**
-     * @brief Creates a clone of this page table
-     *
-     * This function creates a new page table, which is a 'clone' of this page
-     * table. The clone references the same memory objects and the same memory
-     * regions, with the memory layout being the same in such a way that the new
-     * task using the page table will see the same memory layout and contents as
-     * the original task. This function is somewhat abstract as it doesn't
-     * actually have to clone the page tables, but can transform the memory into
-     * copy on write, or do other things, as long as the previous condition is
-     * met.
-     *
-     * @return klib::shared_ptr<LoongArch64_Page_Table> A clone of the page table
-     */
-    klib::shared_ptr<LoongArch64_Page_Table> create_clone();
-
-    /**
-     * @brief Creates an empty page table
-     *
-     * This function creates a new empty page table. The correct kernel tables
-     * are inherited, and the userspace has empty address space with no mappings
-     * and memory regions.
-     *
-     * @return klib::shared_ptr<LoongArch64_Page_Table> A pointer to the new page
-     * table
-     */
-    static klib::shared_ptr<LoongArch64_Page_Table> create_empty(int flags = 0);
+    kresult_t init();
 
     /// Installs the page table
     void apply() noexcept;
@@ -78,45 +48,42 @@ public:
     /// @brief Maximum address that the user space is allowed to use
     /// @return u64 the number, addresses before which are allowed for user
     /// space
-    virtual void *user_addr_max() const override;
+    void *user_addr_max() const;
 
     /// Invalidate (return) the page table entry for the given virtual address.
     /// If free is set to true, the page is also returned to the page frame
     /// allocator
     /// @param virt_addr Virtual address of the page
     /// @param free Whether the page needs to be freed
-    void invalidate(::kernel::paging::TLBShootdownContext&, void *virt_addr, bool free) noexcept override;
+    void invalidate(::kernel::paging::TLBShootdownContext&, void *virt_addr, bool free) noexcept;
 
-    virtual kresult_t map(u64 page_addr, void *virt_addr,
-                          ::kernel::paging::Page_Table_Arguments arg) override;
+    kresult_t map(u64 page_addr, void *virt_addr,
+                          ::kernel::paging::Page_Table_Arguments arg);
 
     // Clears the TLB cache for the given page
-    void invalidate_tlb(void *page) override;
-    void invalidate_tlb(void *start, size_t size) override;
-    void tlb_flush_all() override;
+    void invalidate_tlb(void *page);
+    void invalidate_tlb(void *start, size_t size);
+    void tlb_flush_all();
 
-    Page_Info get_page_mapping(void *virt_addr) const override;
+    kernel::paging::Page_Info get_page_mapping(void *virt_addr) const;
 
-    virtual void invalidate_range(::kernel::paging::TLBShootdownContext&, void *virt_addr, size_t size_bytes,
-                                  bool free) override;
-
-    bool is_32bit() const { return flags & FLAG_32BIT; }
+    void invalidate_range(::kernel::paging::TLBShootdownContext&, void *virt_addr, size_t size_bytes,
+                                  bool free);
 
     ~LoongArch64_Page_Table();
 
+    inline void arch_specific_shutdown_stuff(unsigned) {}
+
 protected:
+    void free_all_pages();
+    inline void free_user_pages() { free_all_pages(); }
+
     LoongArch64_Page_Table() = default;
-    LoongArch64_Page_Table(int flags): flags(flags) {}
 
     static constexpr u64 PAGE_DIRECTORY_INITIALIZER = -1UL;
 
     u64 page_directory = PAGE_DIRECTORY_INITIALIZER;
     int flags          = 0;
-
-    static kresult_t insert_global_page_tables(klib::shared_ptr<LoongArch64_Page_Table>);
-    void takeout_global_page_tables();
-
-    void free_all_pages();
 };
 
 /// Maps a page (kernel or user) to the specified location. The right page directory (low or

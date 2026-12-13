@@ -107,7 +107,9 @@ void LoongArch64_Page_Table::apply() noexcept
 
 void *LoongArch64_Page_Table::user_addr_max() const
 {
-    if (is_32bit())
+    auto pt = static_cast<const kernel::paging::Page_Table *>(this);
+
+    if (pt->is_32bit())
         return (void *)(1UL << 32);
     else
         return (void *)(1UL << (valen - 1));
@@ -185,29 +187,16 @@ kresult_t loongarch_map_page(u64 pt_top_phys, void *virt_addr, u64 phys_addr,
     return 0;
 }
 
-klib::shared_ptr<LoongArch64_Page_Table> LoongArch64_Page_Table::create_empty(int flags)
+kresult_t LoongArch64_Page_Table::init()
 {
-    klib::shared_ptr<LoongArch64_Page_Table> new_table =
-        klib::unique_ptr<LoongArch64_Page_Table>(new LoongArch64_Page_Table(flags));
-    if (!new_table)
-        return nullptr;
-
     auto n = pmm::get_memory_for_kernel(1);
     if (pmm::alloc_failure(n))
-        return nullptr;
+        return -ENOMEM;
 
-    new_table->page_directory = n;
+    page_directory = n;
 
-    clear_page(new_table->page_directory);
-
-    auto result = insert_global_page_tables(new_table);
-
-    if (result) {
-        pmm::free_memory_for_kernel(new_table->page_directory, 1);
-        new_table->page_directory = PAGE_DIRECTORY_INITIALIZER;
-    }
-
-    return result ? nullptr : new_table;
+    clear_page(page_directory);
+    return 0;
 }
 
 LoongArch64_Page_Table::~LoongArch64_Page_Table()
@@ -216,38 +205,12 @@ LoongArch64_Page_Table::~LoongArch64_Page_Table()
         free_all_pages();
         pmm::free_memory_for_kernel(page_directory, 1);
     }
-
-    takeout_global_page_tables();
 }
 
 kresult_t LoongArch64_Page_Table::map(u64 page_addr, void *virt_addr,
                                       kernel::paging::Page_Table_Arguments arg)
 {
     return loongarch_map_page(page_directory, virt_addr, page_addr, arg);
-}
-
-pmos::containers::map<u64, klib::shared_ptr<LoongArch64_Page_Table>> page_tables;
-Spinlock page_tables_lock;
-
-kresult_t
-    LoongArch64_Page_Table::insert_global_page_tables(klib::shared_ptr<LoongArch64_Page_Table> t)
-{
-    assert(t);
-    auto id = t->id;
-    Auto_Lock_Scope l(page_tables_lock);
-    return page_tables.insert_noexcept({id, std::move(t)}).second ? 0 : -ENOMEM;
-}
-
-void LoongArch64_Page_Table::takeout_global_page_tables()
-{
-    Auto_Lock_Scope l(page_tables_lock);
-    page_tables.erase(id);
-}
-
-klib::shared_ptr<LoongArch64_Page_Table> LoongArch64_Page_Table::get_page_table(u64 id) noexcept
-{
-    auto it = page_tables.find(id);
-    return it == page_tables.end() ? nullptr : it->second;
 }
 
 static void free_leaf_pte(u64 pte)
@@ -266,12 +229,12 @@ static void free_leaf_pte(u64 pte)
     }
 }
 
-LoongArch64_Page_Table::Page_Info LoongArch64_Page_Table::get_page_mapping(void *virt_addr) const
+kernel::paging::Page_Info LoongArch64_Page_Table::get_page_mapping(void *virt_addr) const
 {
     return paging::get_page_mapping(page_directory, virt_addr);
 }
 
-LoongArch64_Page_Table::Page_Info get_page_mapping(u64 page_directory, void *virt_addr)
+kernel::paging::Page_Info get_page_mapping(u64 page_directory, void *virt_addr)
 {
     Page_Info i {};
 
@@ -416,52 +379,6 @@ kresult_t loongarch_unmap_page(TLBShootdownContext &ctx, u64 pt_top_phys, void *
 
     ctx.invalidate_page(virt_addr);
     return 0;
-}
-
-klib::shared_ptr<LoongArch64_Page_Table> LoongArch64_Page_Table::create_clone()
-{
-    klib::shared_ptr<LoongArch64_Page_Table> new_table = create_empty();
-    if (!new_table)
-        return nullptr;
-
-    Auto_Lock_Scope_Double scope_guard(this->lock, new_table->lock);
-
-    if (!new_table->paging_regions.empty())
-        return nullptr; // "page table is already cloned"
-
-    // This gets called on error
-    auto guard = pmos::utility::make_scope_guard([&]() {
-        auto tlb_ctx = TLBShootdownContext::create_userspace(*new_table);
-
-        auto it = new_table->paging_regions.begin();
-        while (it != new_table->paging_regions.end()) {
-            auto region_start = it->start_addr;
-            auto region_size  = it->size;
-
-            it->prepare_deletion();
-            new_table->paging_regions.erase(it);
-
-            new_table->invalidate_range(tlb_ctx, region_start, region_size, true);
-
-            it = new_table->paging_regions.begin();
-        }
-    });
-
-    free_all_pages();
-    {
-        auto ctx = TLBShootdownContext::create_userspace(*this);
-        ctx.invalidate_all();
-    }
-
-    for (auto &reg: this->paging_regions) {
-        auto result = reg.clone_to(new_table, reg.start_addr, reg.access_type);
-        if (result)
-            return nullptr;
-    }
-
-    guard.dismiss();
-
-    return new_table;
 }
 
 } // namespace kernel::loongarch64::paging
