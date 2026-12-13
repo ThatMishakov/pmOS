@@ -2,6 +2,9 @@
 #include <pmos/utility/scope_guard.hh>
 #include <algorithm>
 #include <asm.hh>
+#include <memory/pmm.hh>
+#include <memory/paging.hh>
+#include <errno.h>
 
 
 static constexpr u32 DESCRIPTOR_INVALID = 0x0;
@@ -133,34 +136,17 @@ void m68030_apply_page_table(phys_addr_t page_table)
     asm volatile("pmove %0, %%srp" : : "m"(srp) : "memory");
 }
 
-klib::shared_ptr<M68030PageTable> M68030PageTable::create_empty(unsigned)
+kresult_t m68030_init(u32 &table_root)
 {
-    klib::shared_ptr<M68030PageTable> table = klib::unique_ptr<M68030PageTable>(new M68030PageTable());
-    if (!table)
-        return {};
+    assert(table_root == (u32)-1);
 
     auto phys = pmm::get_memory_for_kernel(1);
     if (pmm::alloc_failure(phys))
-        return {};
+        return -ENOMEM;
     clear_page(phys);
 
-    auto guard = pmos::utility::make_scope_guard([&]() {
-        pmm::free_memory_for_kernel(phys, 1);
-    });
-
-    auto r = insert_global_page_tables(table);
-    if (r)
-        return {};
-
-    table->table_root = phys;
-    guard.dismiss();
-    return table;
-}
-
-klib::shared_ptr<Page_Table> M68030PageTable::create_clone()
-{
-    // TODO
-    return {};
+    table_root = phys;
+    return 0;
 }
 
 template <typename T>
@@ -216,29 +202,7 @@ void m68030_invalidate_range(phys_addr_t page_table, kernel::paging::TLBShootdow
     }
 }
 
-void M68030PageTable::invalidate_range(kernel::paging::TLBShootdownContext &ctx, void *virt_addr, size_t size_bytes,
-                                  bool free)
-{
-    m68030_invalidate_range(table_root, ctx, virt_addr, size_bytes, free);
-}
-
-void M68030PageTable::invalidate_tlb(void *page)
-{
-    m68030_flush_user_page(page);
-}
-
-void M68030PageTable::invalidate_tlb(void *start, size_t size)
-{
-    for (phys_addr_t i = 0; i < size; i += PAGE_SIZE)
-        m68030_flush_user_page((void *)((char *)start + i));
-}
-
-void M68030PageTable::tlb_flush_all()
-{
-    m68030_flush_user_all();
-}
-
-Page_Info M68030PageTable::get_page_mapping(void *virt_addr) const
+kernel::paging::Page_Info m68030_get_page_mapping(kernel::paging::ptable_top_ptr_t table_root, void *virt_addr)
 {
     assert(!(reinterpret_cast<uintptr_t>(virt_addr) & ~ACTUAL_MASK));
 
@@ -271,7 +235,7 @@ Page_Info M68030PageTable::get_page_mapping(void *virt_addr) const
     return info;
 }
 
-void M68030PageTable::apply()
+void m68030_apply_user(u32 table_root)
 {
     u64 root_pointer = table_root;
     root_pointer |= (u64)DESCRIPTOR_SHORT << 32; 
@@ -346,6 +310,30 @@ void m68030_temp_mapper_init(M68K_Temp_Mapper *mapper, void *virt_addr, u32 kern
     auto entry = b_phys | DESCRIPTOR_PAGE;
     __atomic_store_n(b_table + start_index, entry, __ATOMIC_RELAXED);
     mapper->pt_mapped = (u32 *)virt_addr;
+}
+
+void m68030_free_root(u32 table_root)
+{
+    assert(table_root != (u32)-1);
+
+    pmm::free_memory_for_kernel(table_root, 1);
+}
+
+void m68030_free_user_pages(u32 table_root)
+{
+    assert(table_root != (u32)-1);
+
+    kernel::paging::Temp_Mapper_Obj<u32> mapper(kernel::paging::request_temp_mapper());
+    auto top = mapper.map(table_root);
+
+    for (u32 i = 0; i < 1024; ++i) {
+        auto a_entry = __atomic_load_n(top + i, __ATOMIC_RELAXED);
+        __atomic_store_n(top + i, 0, __ATOMIC_RELAXED);
+        if ((a_entry & DESCRIPTOR_TYPE) == DESCRIPTOR_SHORT) {
+            auto b_phys = a_entry & TABLE_MASK;
+            pmm::free_memory_for_kernel(b_phys, 1);
+        }
+    }
 }
 
 } // namespace kernel::m68k::paging

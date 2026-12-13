@@ -5,6 +5,8 @@
 #include "m68040.hh"
 #include <asm.hh>
 #include "m68k_temp_mapper.hh"
+#include <errno.h>
+#include <memory/paging.hh>
 
 kernel::m68k::paging::M68K_Temp_Mapper kernel::m68k::paging::temp_mapper;
 
@@ -74,32 +76,6 @@ void kernel::paging::arch_tlb_finalize(bool for_kernel)
     }
 }
 
-namespace {
-
-pmos::containers::map<u64, klib::weak_ptr<kernel::m68k::paging::Page_Table>> global_page_tables;
-Spinlock page_table_index_lock;
-
-}
-
-klib::shared_ptr<kernel::m68k::paging::Page_Table> kernel::m68k::paging::Page_Table::get_page_table(u64 id)
-{
-    Auto_Lock_Scope scope_lock(page_table_index_lock);
-    auto it = global_page_tables.find(id);
-    if (it == global_page_tables.end())
-        return nullptr;
-    return it->second.lock();
-}
-
-result_t kernel::m68k::paging::Page_Table::insert_global_page_tables(klib::shared_ptr<Page_Table> table)
-{
-    Auto_Lock_Scope local_lock(page_table_index_lock);
-    auto ret = global_page_tables.insert_noexcept({table->id, table});
-    if (ret.first == global_page_tables.end())
-        return -ENOMEM;
-
-    return 0;
-}
-
 kernel::paging::Temp_Mapper *kernel::m68k::paging::get_temp_temp_mapper(void *addr, u32 kernel_cr3)
 {
     temp_mapper = kernel::m68k::paging::M68K_Temp_Mapper(addr, kernel_cr3);
@@ -159,23 +135,7 @@ phys_addr_t kernel::paging::arch_phys_addr_limit()
     return 0;
 }
 
-klib::shared_ptr<kernel::m68k::paging::Page_Table> kernel::m68k::paging::Page_Table::create_empty(unsigned flags)
-{
-    switch (kernel::m68k::cpu_kind) {
-    case kernel::m68k::CpuKind::M68020:
-    case kernel::m68k::CpuKind::M68030:
-        return m68k::paging::M68030PageTable::create_empty(flags);
-    case kernel::m68k::CpuKind::M68040:
-    case kernel::m68k::CpuKind::M68060:
-        return m68k::paging::M68040PageTable::create_empty(flags);
-    default:
-        assert(false);
-    };
-
-    return {};
-}
-
-kresult_t kernel::m68k::paging::Page_Table::map(phys_addr_t page_addr, void *virt_addr, Page_Table_Arguments arg)
+kresult_t kernel::m68k::paging::Page_Table::map(phys_addr_t page_addr, void *virt_addr, kernel::paging::Page_Table_Arguments arg)
 {
     switch (kernel::m68k::cpu_kind) {
     case kernel::m68k::CpuKind::M68020:
@@ -191,14 +151,168 @@ kresult_t kernel::m68k::paging::Page_Table::map(phys_addr_t page_addr, void *vir
     return -ENOSYS;
 }
 
+void kernel::m68k::paging::Page_Table::invalidate_range(kernel::paging::TLBShootdownContext &ctx, void *virt_addr, size_t size_bytes,
+                                  bool free)
+{
+    switch (kernel::m68k::cpu_kind) {
+    case kernel::m68k::CpuKind::M68020:
+    case kernel::m68k::CpuKind::M68030:
+        m68030_invalidate_range(table_root, ctx, virt_addr, size_bytes, free);
+        break;
+    case kernel::m68k::CpuKind::M68040:
+    case kernel::m68k::CpuKind::M68060:
+        m68040_invalidate_range(table_root, ctx, virt_addr, size_bytes, free);
+        break;
+    default:
+        assert(false);
+    }
+}
+
 void *kernel::m68k::paging::Page_Table::user_addr_max() const
 {
-    return 0;
+    return nullptr;
+}
+
+void kernel::m68k::paging::Page_Table::invalidate_tlb(void *page)
+{
+    switch (kernel::m68k::cpu_kind) {
+    case kernel::m68k::CpuKind::M68020:
+    case kernel::m68k::CpuKind::M68030:
+        m68030_flush_user_page(page);
+        break;
+    case kernel::m68k::CpuKind::M68040:
+    case kernel::m68k::CpuKind::M68060:
+        flush_m68040(page);
+        break;
+    default:
+        assert(false);
+    }
+}
+
+void kernel::m68k::paging::Page_Table::invalidate_tlb(void *start, size_t size)
+{
+    switch (kernel::m68k::cpu_kind) {
+    case kernel::m68k::CpuKind::M68020:
+    case kernel::m68k::CpuKind::M68030:
+        for (phys_addr_t i = 0; i < size; i += PAGE_SIZE)
+            m68030_flush_user_page((void *)((char *)start + i));
+        break;
+    case kernel::m68k::CpuKind::M68040:
+    case kernel::m68k::CpuKind::M68060:
+        for (phys_addr_t i = 0; i < size; i += PAGE_SIZE)
+            flush_m68040((void *)((char *)start + i));
+        break;
+    default:
+        assert(false);
+    }
+}
+
+void kernel::m68k::paging::Page_Table::tlb_flush_all()
+{
+    switch (kernel::m68k::cpu_kind) {
+    case kernel::m68k::CpuKind::M68020:
+    case kernel::m68k::CpuKind::M68030:
+        m68030_flush_user_all();
+        break;
+    case kernel::m68k::CpuKind::M68040:
+    case kernel::m68k::CpuKind::M68060:
+        m68040_flush_non_global();
+        break;
+    default:
+        assert(false);
+    }
+}
+
+kresult_t kernel::m68k::paging::Page_Table::init()
+{
+    switch (kernel::m68k::cpu_kind) {
+    case kernel::m68k::CpuKind::M68020:
+    case kernel::m68k::CpuKind::M68030:
+        return m68030_init(table_root);
+    case kernel::m68k::CpuKind::M68040:
+    case kernel::m68k::CpuKind::M68060:
+        return m68040_init(table_root);
+    default:
+        assert(false);
+    }
+
+    return -ENOSYS;
+}
+
+void kernel::m68k::paging::Page_Table::apply()
+{
+    switch (kernel::m68k::cpu_kind) {
+    case kernel::m68k::CpuKind::M68020:
+    case kernel::m68k::CpuKind::M68030:
+        m68030_apply_user(table_root);
+        break;
+    case kernel::m68k::CpuKind::M68040:
+    case kernel::m68k::CpuKind::M68060:
+        m68040_apply_user(table_root);
+        break;
+    default:
+        assert(false);
+    }
+}
+
+kernel::paging::Page_Info kernel::m68k::paging::Page_Table::get_page_mapping(void *virt_addr) const
+{
+    switch (kernel::m68k::cpu_kind) {
+    case kernel::m68k::CpuKind::M68020:
+    case kernel::m68k::CpuKind::M68030:
+        return m68030_get_page_mapping(table_root, virt_addr);
+    case kernel::m68k::CpuKind::M68040:
+    case kernel::m68k::CpuKind::M68060:
+        return m68040_get_page_mapping(table_root, virt_addr);
+    default:
+        assert(false);
+    }
+
+    return {};
+}
+
+kernel::m68k::paging::Page_Table::~Page_Table()
+{
+    if (table_root == (u32)-1)
+        return;
+
+    free_all_pages();
+
+    switch (kernel::m68k::cpu_kind) {
+    case kernel::m68k::CpuKind::M68020:
+    case kernel::m68k::CpuKind::M68030:
+        m68030_free_root(table_root);
+        break;
+    case kernel::m68k::CpuKind::M68040:
+    case kernel::m68k::CpuKind::M68060:
+        m68040_free_root(table_root);
+        break;
+    default:
+        assert(false);
+    }
+
+    table_root = (u32)-1;
+}
+
+void kernel::m68k::paging::Page_Table::free_all_pages()
+{
+    switch (kernel::m68k::cpu_kind) {
+    case kernel::m68k::CpuKind::M68020:
+    case kernel::m68k::CpuKind::M68030:
+        m68030_free_user_pages(table_root);
+        break;
+    case kernel::m68k::CpuKind::M68040:
+    case kernel::m68k::CpuKind::M68060:
+        m68040_free_user_pages(table_root);
+        break;
+    default:
+        assert(false);
+    }
 }
 
 namespace kernel::paging {
 
-kresult_t map_kernel_page(phys_addr_t phys_addr, void *virt_addr, Page_Table_Arguments arg)
+kresult_t map_kernel_page(phys_addr_t phys_addr, void *virt_addr, kernel::paging::Page_Table_Arguments arg)
 {
     switch (kernel::m68k::cpu_kind) {
     case kernel::m68k::CpuKind::M68020:
@@ -231,7 +345,7 @@ kresult_t unmap_kernel_page(kernel::paging::TLBShootdownContext &ctx, void *virt
 }
 
 kresult_t map_page(ptable_top_ptr_t page_table, phys_addr_t phys_addr, void *virt_addr,
-                   Page_Table_Arguments arg)
+                   kernel::paging::Page_Table_Arguments arg)
 {
     switch (kernel::m68k::cpu_kind) {
     case kernel::m68k::CpuKind::M68020:
@@ -260,7 +374,7 @@ kresult_t map_pages(ptable_top_ptr_t page_table, phys_addr_t phys_addr, void *vi
     return 0;
 }
 
-kresult_t map_kernel_pages(phys_addr_t phys_addr, void *virt_addr, size_t size, Page_Table_Arguments arg)
+kresult_t map_kernel_pages(phys_addr_t phys_addr, void *virt_addr, size_t size, kernel::paging::Page_Table_Arguments arg)
 {
     switch (kernel::m68k::cpu_kind) {
     case kernel::m68k::CpuKind::M68020:
