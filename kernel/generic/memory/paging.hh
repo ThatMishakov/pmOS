@@ -178,6 +178,26 @@ struct Page_Info {
     }
 };
 
+/// Requirements from the arch-specific paging implementation.
+template <typename T>
+concept ArchPageTable = requires(T &pt, const T &cpt,
+                                 phys_addr_t phys, void *virt, size_t sz,
+                                 Page_Table_Arguments args,
+                                 TLBShootdownContext &ctx, bool free, u16 flags) {
+    { pt.apply() } -> std::same_as<void>;
+    { cpt.user_addr_max() } -> std::same_as<void *>;
+    { pt.map(phys, virt, args) } -> std::same_as<kresult_t>;
+    { cpt.get_page_mapping(virt) } -> std::same_as<Page_Info>;
+    { pt.invalidate_range(ctx, virt, sz, free) } -> std::same_as<void>;
+    { pt.invalidate_tlb(virt) } -> std::same_as<void>;
+    { pt.invalidate_tlb(virt, sz) } -> std::same_as<void>;
+    { pt.tlb_flush_all() } -> std::same_as<void>;
+    { pt.arch_specific_shutdown_stuff(flags) } -> std::same_as<void>;
+};
+
+static_assert(ArchPageTable<Arch_Page_Table>,
+              "Arch_Page_Table does not satisfy the kernel paging interface");
+
 /**
  * @brief Generic Page Table class
  *
@@ -187,6 +207,15 @@ struct Page_Info {
  */
 class Page_Table: public Arch_Page_Table, public klib::enable_shared_from_this<Page_Table>
 {
+private:
+    static void requirements_check()
+    {
+        static_assert(requires(Page_Table &pt) {
+            { pt.free_user_pages() } -> std::same_as<void>;
+            { pt.init() } -> std::same_as<kresult_t>;
+        });
+    }
+
 public:
     /// Map containing user space memory regions. If the address is not covered by any of the
     /// regions, it is unallocated. Otherwise, the region controlls the actual allocation and
