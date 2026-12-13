@@ -769,7 +769,17 @@ void TLBShootdownContext::invalidate_all()
 
 pmos::containers::vector<MemoryRegion> kernel::paging::memory_map;
 
-bool Page_Table::is_mapped(void *ptr) const { return get_page_mapping(ptr).is_allocated; }
+bool Page_Table::is_mapped(void *ptr) const
+{
+    auto dispatch = [&](const auto &arch) {
+        if constexpr (requires { arch.is_mapped(ptr); }) {
+            return arch.is_mapped(ptr);
+        } else {
+            return arch.get_page_mapping(ptr).is_allocated;
+        }
+    };
+    return dispatch(static_cast<const Arch_Page_Table &>(*this));
+}
 
 void kernel::paging::unmap_kernel_pages(TLBShootdownContext &ctx, void *virt_addr, size_t size_bytes, bool free)
 {
@@ -814,7 +824,14 @@ void Page_Table::atomic_push_blocked_task(proc::TaskDescriptor *task, const void
 
 void Page_Table::invalidate(TLBShootdownContext &ctx, void *virt_addr, bool free)
 {
-    return invalidate_range(ctx, virt_addr, PAGE_SIZE, free);
+    auto dispatch = [&](auto &arch) {
+        if constexpr (requires { arch.invalidate(ctx, virt_addr, free); }) {
+            arch.invalidate(ctx, virt_addr, free);
+        } else {
+            arch.invalidate_range(ctx, virt_addr, PAGE_SIZE, free);
+        }
+    };
+    dispatch(static_cast<Arch_Page_Table &>(*this));
 }
 
 klib::shared_ptr<Page_Table> Page_Table::create_empty(int flags)

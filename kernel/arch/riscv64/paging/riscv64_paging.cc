@@ -448,10 +448,11 @@ void RISCV64_Page_Table::invalidate_range(TLBShootdownContext &ctx, void *virt_a
 
 RISCV64_Page_Table::~RISCV64_Page_Table()
 {
-    free_user_pages();
+    if (table_root != ROOT_INIT) {
+        free_user_pages();
 
-    if (table_root != ROOT_INIT)
         pmm::free_memory_for_kernel(table_root, 1);
+    }
 }
 
 void free_pages_in_level(u64 pt_phys, u64 level)

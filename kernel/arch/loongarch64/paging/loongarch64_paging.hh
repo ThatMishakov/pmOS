@@ -83,7 +83,6 @@ protected:
     static constexpr u64 PAGE_DIRECTORY_INITIALIZER = -1UL;
 
     u64 page_directory = PAGE_DIRECTORY_INITIALIZER;
-    int flags          = 0;
 };
 
 /// Maps a page (kernel or user) to the specified location. The right page directory (low or

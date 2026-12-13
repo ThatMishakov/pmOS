@@ -53,8 +53,6 @@ void pae_store_new(u32 *pt, unsigned idx, u64 value);
 class IA32_Page_Table: public kernel::paging::Is32BitOnlyArch
 {
 public:
-    klib::shared_ptr<IA32_Page_Table> create_clone();
-    // TODO: Make a pointer...
     void *user_addr_max() const;
 
     kresult_t init();

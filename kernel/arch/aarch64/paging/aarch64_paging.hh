@@ -34,7 +34,7 @@ public:
     phys_addr_t get_page_directory() const { return page_directory; }
 
     inline void arch_specific_shutdown_stuff(unsigned) {}
-    
+
 protected:
     void free_all_pages();
     inline void free_user_pages() { free_all_pages(); }
@@ -42,7 +42,6 @@ protected:
 private:
     constexpr static u64 PAGE_DIRECTORY_INITIALIZER = -1UL;
     u64 page_directory = PAGE_DIRECTORY_INITIALIZER;
-    unsigned flags = 0;
 };
 
 } // namespace kernel::aarch64::paging
