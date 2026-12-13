@@ -609,17 +609,18 @@ void IA32_Page_Table::free_user_pages()
         kernel::paging::Temp_Mapper_Obj<u32> pt_mapper(kernel::paging::request_temp_mapper());
 
         for (unsigned i = 0; i < pd_limit; ++i) {
-            // Not using atomics is fine here, since the page tables are not read/modified by anyone else at this point
-            auto pde = pd[i];
+            auto pde = __atomic_load_n(pd + i, __ATOMIC_RELAXED);
             if (!(pde & PAGE_PRESENT))
                 continue;
+            __atomic_store_n(&pd[i], 0, __ATOMIC_RELEASE);
 
             auto pt = pt_mapper.map(pde & ~0xfff);
             for (unsigned i = 0; i < 1024; ++i) {
-                u32 pte = pt[i];
+                u32 pte = __atomic_load_n(pt + i, __ATOMIC_RELAXED);
                 if (!(pte & PAGE_PRESENT))
                     continue;
 
+                __atomic_store_n(&pt[i], 0, __ATOMIC_RELEASE);
                 free_32bit_page(pte);
             }
             pmm::free_memory_for_kernel(pde & _32BIT_ADDR_MASK, 1);
@@ -647,18 +648,19 @@ void IA32_Page_Table::free_user_pages()
                 pae_entry_t pde = pae_load(pd, j);
                 if (!(pde & PAGE_PRESENT))
                     continue;
+                pae_clear(pd, j);
 
                 u32 *pt = pt_mapper.map(pde & PAE_ADDR_MASK);
                 for (unsigned k = 0; k < 512; ++k) {
                     pae_entry_t pte = pae_load(pt, k);
                     if (!(pte & PAGE_PRESENT))
                         continue;
+                    pae_clear(pt, k);
 
                     free_32bit_page(pte);
                 }
                 pmm::free_memory_for_kernel(pde & PAE_ADDR_MASK, 1);
             }
-            pmm::free_memory_for_kernel(pdpt_entry & PAE_ADDR_MASK, 1);
         }
     }
 }
@@ -670,6 +672,19 @@ IA32_Page_Table::~IA32_Page_Table()
         if (!use_pae) {
             pmm::free_memory_for_kernel(cr3, 1);
         } else {
+            {
+                auto [cr3_phys, cr3_offset] = cr3_pae_page_offset(cr3);
+                kernel::paging::Temp_Mapper_Obj<u32> mapper(kernel::paging::request_temp_mapper());
+                u32 *pdpt = mapper.map(cr3_phys) + cr3_offset;
+                for (unsigned i = 0; i < 3; ++i) {
+                    pae_entry_t pdpt_entry = pae_load(pdpt, i);
+                    if (!(pdpt_entry & PAGE_PRESENT))
+                        continue;
+
+                    pmm::free_memory_for_kernel(pdpt_entry & PAE_ADDR_MASK, 1);
+                }
+            }
+
             free_pae_cr3(cr3);
         }
     }
