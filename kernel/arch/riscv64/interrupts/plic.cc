@@ -85,6 +85,8 @@ bool acpi_init_plic()
     acpi_madt *madt = (acpi_madt *)m.ptr;  
 
     acpi_madt_plic *e = (acpi_madt_plic *)get_madt_entry(madt, ACPI_MADT_ENTRY_TYPE_PLIC, 0);
+    if (!e)
+        return false;
 
     const auto base      = e->address;
     const auto size      = e->size;

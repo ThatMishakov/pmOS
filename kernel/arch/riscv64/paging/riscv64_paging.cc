@@ -33,6 +33,7 @@
 #include <exceptions.hh>
 #include <memory/mem_object.hh>
 #include <memory/pmm.hh>
+#include <memory/paging.hh>
 #include <memory/temp_mapper.hh>
 #include <pmos/utility/scope_guard.hh>
 #include <processes/tasks.hh>
@@ -272,7 +273,7 @@ bool RISCV64_Page_Table::is_mapped(void *virt_addr) const noexcept
 }
 
 // TODO: This function had great possibilities, but now seems weird
-static RISCV64_Page_Table::Page_Info get_page_mapping(u64 table_root, const void *virt_addr)
+static kernel::paging::Page_Info get_page_mapping(u64 table_root, const void *virt_addr)
 {
     Temp_Mapper_Obj<u64> mapper(request_temp_mapper());
 
@@ -322,12 +323,12 @@ unsigned top_pt_index(const void *ptr)
     return (reinterpret_cast<u64>(ptr) >> (12 + (riscv64_paging_levels - 1) * 9)) & 0x1ff;
 }
 
-RISCV64_Page_Table::Page_Info get_kernel_page_mapping(const void *virt_addr)
+kernel::paging::Page_Info get_kernel_page_mapping(const void *virt_addr)
 {
     return get_page_mapping(get_current_hart_pt(), virt_addr);
 }
 
-RISCV64_Page_Table::Page_Info RISCV64_Page_Table::get_page_mapping(void *virt_addr) const
+kernel::paging::Page_Info RISCV64_Page_Table::get_page_mapping(void *virt_addr) const
 {
     return paging::get_page_mapping(table_root, virt_addr);
 }
@@ -413,25 +414,6 @@ u64 get_current_hart_pt() noexcept
     return (satp & (((1UL << 44) - 1))) << 12;
 }
 
-void RISCV64_Page_Table::takeout_global_page_tables()
-{
-    Auto_Lock_Scope local_lock(page_table_index_lock);
-    global_page_tables.erase_if_exists(this->id);
-}
-
-kresult_t RISCV64_Page_Table::insert_global_page_tables(klib::shared_ptr<RISCV64_Page_Table> table)
-{
-    Auto_Lock_Scope local_lock(page_table_index_lock);
-    auto ret = global_page_tables.insert({table->id, table});
-    if (ret.first == global_page_tables.end())
-        return -ENOMEM;
-
-    return 0;
-}
-
-RISCV64_Page_Table::page_table_map RISCV64_Page_Table::global_page_tables;
-Spinlock RISCV64_Page_Table::page_table_index_lock;
-
 void RISCV64_Page_Table::atomic_active_sum(u64 i) noexcept
 {
     __atomic_add_fetch(&active_counter, i, __ATOMIC_SEQ_CST);
@@ -439,83 +421,9 @@ void RISCV64_Page_Table::atomic_active_sum(u64 i) noexcept
 
 void RISCV64_Page_Table::apply() noexcept { apply_page_table(table_root); }
 
-klib::shared_ptr<RISCV64_Page_Table> RISCV64_Page_Table::get_page_table(u64 id) noexcept
+void RISCV64_Page_Table::init_captured(u64 root)
 {
-    Auto_Lock_Scope scope_lock(page_table_index_lock);
-    return global_page_tables.get_copy_or_default(id).lock();
-}
-
-klib::shared_ptr<RISCV64_Page_Table> RISCV64_Page_Table::create_clone()
-{
-    klib::shared_ptr<RISCV64_Page_Table> new_table = create_empty();
-    if (!new_table)
-        return nullptr;
-
-    Auto_Lock_Scope_Double scope_guard(this->lock, new_table->lock);
-
-    if (!new_table->paging_regions.empty())
-        // Somebody has messed with the page table while it was being created
-        // I don't know if it's the best solution to not block the tables
-        // immediately but I believe it's better to block them for shorter time
-        // and abort the operation when someone tries to mess with the paging,
-        // which would either be very poor coding or a bug anyways
-        return nullptr; // "page table is already cloned"
-
-    // This gets called on error
-    auto guard = pmos::utility::make_scope_guard([&]() {
-        // Remove all the regions. It might not be necessary, since
-        // it should be handled by the destructor but in case somebody from
-        // userspace specultively does weird stuff with the
-        // not-yet-fully-constructed page table, it's better to give them an
-        // empty table
-
-        auto tlb_ctx = TLBShootdownContext::create_userspace(*new_table);
-
-        auto it = new_table->paging_regions.begin();
-        while (it != new_table->paging_regions.end()) {
-            auto region_start = it->start_addr;
-            auto region_size  = it->size;
-
-            it->prepare_deletion();
-            new_table->paging_regions.erase(it);
-
-            new_table->invalidate_range(tlb_ctx, region_start, region_size, true);
-
-            it = new_table->paging_regions.begin();
-        }
-    });
-
-    free_user_pages();
-    {
-        auto ctx = TLBShootdownContext::create_userspace(*this);
-        ctx.invalidate_all();
-    }
-
-    for (auto &reg: this->paging_regions) {
-        auto result = reg.clone_to(new_table, reg.start_addr, reg.access_type);
-        if (result)
-            return nullptr;
-    }
-
-    guard.dismiss();
-
-    return new_table;
-}
-
-klib::shared_ptr<RISCV64_Page_Table> RISCV64_Page_Table::capture_initial(u64 root)
-{
-    klib::shared_ptr<RISCV64_Page_Table> new_table =
-        klib::unique_ptr<RISCV64_Page_Table>(new RISCV64_Page_Table());
-
-    if (!new_table)
-        return nullptr;
-
-    new_table->table_root = root;
-    auto result           = insert_global_page_tables(new_table);
-    if (result)
-        return nullptr;
-
-    return new_table;
+    this->table_root = root;
 }
 
 void *RISCV64_Page_Table::user_addr_max() const
@@ -541,8 +449,9 @@ void RISCV64_Page_Table::invalidate_range(TLBShootdownContext &ctx, void *virt_a
 RISCV64_Page_Table::~RISCV64_Page_Table()
 {
     free_user_pages();
-    pmm::free_memory_for_kernel(table_root, 1);
-    takeout_global_page_tables();
+
+    if (table_root != ROOT_INIT)
+        pmm::free_memory_for_kernel(table_root, 1);
 }
 
 void free_pages_in_level(u64 pt_phys, u64 level)
@@ -594,25 +503,20 @@ void RISCV64_PTE::clear_auto()
     *this = RISCV64_PTE();
 }
 
-klib::shared_ptr<RISCV64_Page_Table> RISCV64_Page_Table::create_empty(int flags)
+kresult_t RISCV64_Page_Table::init()
 {
-    // TODO: Support 32 bit userspace as well??
-
-    klib::shared_ptr<RISCV64_Page_Table> new_table =
-        klib::unique_ptr<RISCV64_Page_Table>(new RISCV64_Page_Table());
-
     auto n = pmm::get_memory_for_kernel(1);
-    if (pmm::alloc_failure(new_table->table_root))
-        return nullptr;
+    if (pmm::alloc_failure(n))
+        return -ENOMEM;
 
-    new_table->table_root = n;
+    table_root = n;
 
-    clear_page(new_table->table_root);
+    clear_page(table_root);
 
     Temp_Mapper_Obj<u64> new_pt_mapper(request_temp_mapper());
     Temp_Mapper_Obj<u64> current_pt_mapper(request_temp_mapper());
 
-    u64 *new_pt     = new_pt_mapper.map(new_table->table_root);
+    u64 *new_pt     = new_pt_mapper.map(table_root);
     u64 *current_pt = current_pt_mapper.map(get_current_hart_pt());
 
     // Copy the kernel half of the page table
@@ -621,11 +525,7 @@ klib::shared_ptr<RISCV64_Page_Table> RISCV64_Page_Table::create_empty(int flags)
 
     __atomic_thread_fence(__ATOMIC_RELEASE);
 
-    auto result = new_table->insert_global_page_tables(new_table);
-    if (result)
-        pmm::free_memory_for_kernel(new_table->table_root, 1);
-
-    return result ? nullptr : new_table;
+    return 0;    
 }
 
 void RISCV64_Page_Table::invalidate_tlb(void *page) { flush_page(page); }
