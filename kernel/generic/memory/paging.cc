@@ -869,19 +869,6 @@ klib::shared_ptr<Page_Table> Page_Table::create_clone()
     return new_table;
 }
 
-klib::shared_ptr<Page_Table> Page_Table::capture_initial(ptable_top_ptr_t root)
-{
-    klib::shared_ptr<Page_Table> t = klib::unique_ptr<Page_Table>(new Page_Table());
-    if (!t)
-        return nullptr;
-
-    t->init_captured(root); // or set_root(root) on Arch_Page_Table
-    if (insert_global_page_tables(t))
-        return nullptr;
-
-    return t;
-}
-
 using page_table_map = pmos::containers::map<u64, klib::weak_ptr<Page_Table>>;
 static page_table_map global_page_tables;
 static Spinlock page_table_index_lock;

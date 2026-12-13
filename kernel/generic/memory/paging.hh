@@ -73,13 +73,6 @@ struct Mem_Object_Data {
     u8 max_privilege_mask = 0;
 };
 
-// Arch-generic pointer to the physical address of the top-level page table
-#if defined(__i386__) || defined(__m68k__)
-using ptable_top_ptr_t = u32;
-#else
-using ptable_top_ptr_t = u64;
-#endif
-
 constexpr unsigned FLAG_32BIT = 0x01;
 
 class Page_Table;
@@ -455,7 +448,20 @@ public:
      * @return klib::shared_ptr<RISCV64_Page_Table> A shared pointer to the page
      * table
      */
-    static klib::shared_ptr<kernel::paging::Page_Table> capture_initial(ptable_top_ptr_t root);
+    template <typename T = Page_Table>
+    requires requires(T &pt, ptable_top_ptr_t root) { pt.init_captured(root); }
+    static klib::shared_ptr<Page_Table> capture_initial(ptable_top_ptr_t root)
+    {
+        klib::shared_ptr<Page_Table> t = klib::unique_ptr<Page_Table>(new Page_Table());
+        if (!t)
+            return nullptr;
+
+        t->init_captured(root);
+        if (insert_global_page_tables(t))
+            return nullptr;
+
+        return t;
+    }
 
     unsigned flags = 0;
     bool is_32bit() const;

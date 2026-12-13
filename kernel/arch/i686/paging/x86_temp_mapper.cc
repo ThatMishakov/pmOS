@@ -3,6 +3,7 @@
 #include "x86_paging.hh"
 
 #include <x86_asm.hh>
+#include <utils.hh>
 
 using namespace kernel::ia32::paging;
 

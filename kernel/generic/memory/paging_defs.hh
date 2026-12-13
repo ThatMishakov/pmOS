@@ -25,4 +25,11 @@ class Mem_Object;
 
 class Is32BitOnlyArch {};
 
+// Arch-generic pointer to the physical address of the top-level page table
+#if defined(__i386__) || defined(__m68k__)
+using ptable_top_ptr_t = u32;
+#else
+using ptable_top_ptr_t = u64;
+#endif
+
 } // namespace kernel::paging

@@ -1,6 +1,8 @@
 #pragma once
-#include <memory/paging.hh>
+#include <memory/paging_defs.hh>
 #include <pmos/containers/map.hh>
+#include <types.hh>
+#include <lib/memory.hh>
 
 namespace kernel::ia32::paging
 {
@@ -48,49 +50,43 @@ u32 memory_type_to_bits(kernel::paging::Memory_Type type);
 void pae_clear(u32 *pt, unsigned idx);
 void pae_store_new(u32 *pt, unsigned idx, u64 value);
 
-class IA32_Page_Table final: public kernel::paging::Page_Table
+class IA32_Page_Table: public kernel::paging::Is32BitOnlyArch
 {
 public:
     klib::shared_ptr<IA32_Page_Table> create_clone();
     // TODO: Make a pointer...
-    void *user_addr_max() const override;
+    void *user_addr_max() const;
 
-    static klib::shared_ptr<IA32_Page_Table> get_page_table(u64 id);
-    static bool is_32bit() { return true; }
-
-    static klib::shared_ptr<IA32_Page_Table> create_empty(unsigned flags = 0);
-    static klib::shared_ptr<IA32_Page_Table> capture_initial(u32 cr3);
+    kresult_t init();
+    void init_captured(u32 cr3);
 
     void apply();
 
-    virtual ~IA32_Page_Table();
+    ~IA32_Page_Table();
 
-    virtual void invalidate_tlb(void *page) override;
-    virtual void invalidate_tlb(void *page, size_t size) override;
+    void invalidate_tlb(void *page);
+    void invalidate_tlb(void *page, size_t size);
 
-    virtual void tlb_flush_all() override;
+    void tlb_flush_all();
 
-    virtual kresult_t map(u64 page_addr, void *virt_addr,
-                          kernel::paging::Page_Table_Arguments arg) override;
+    kresult_t map(u64 page_addr, void *virt_addr,
+                          kernel::paging::Page_Table_Arguments arg);
 
-    virtual bool is_mapped(void *addr) const override;
+    bool is_mapped(void *addr) const;
 
-    virtual void invalidate(kernel::paging::TLBShootdownContext &ctx, void *virt_addr,
-                            bool free) override;
-    virtual void invalidate_range(kernel::paging::TLBShootdownContext &ctx, void *virt_addr,
-                                  size_t size_bytes, bool free) override;
+    void invalidate(kernel::paging::TLBShootdownContext &ctx, void *virt_addr,
+                            bool free);
+    void invalidate_range(kernel::paging::TLBShootdownContext &ctx, void *virt_addr,
+                                  size_t size_bytes, bool free);
 
-    virtual Page_Info get_page_mapping(void *virt_addr) const override;
+    kernel::paging::Page_Info get_page_mapping(void *virt_addr) const;
 
     kresult_t get_io_permissions();
 
-    virtual void arch_specific_shutdown_stuff(u16 flags) override;
+    void arch_specific_shutdown_stuff(u16 flags);
 protected:
     unsigned cr3 = -1;
     phys_addr_t bitmap_pages_phys = (phys_addr_t)-1;
-
-    static kresult_t insert_global_page_tables(klib::shared_ptr<IA32_Page_Table> table);
-    void takeout_global_page_tables();
 
     void free_user_pages();
 };
@@ -120,6 +116,6 @@ namespace kernel::paging
 kresult_t map_kernel_page(u64 phys_addr, void *virt_addr, Page_Table_Arguments arg);
 kresult_t unmap_kernel_page(kernel::paging::TLBShootdownContext &ctx, void *virt_addr);
 
-kresult_t map_page(ptable_top_ptr_t page_table, u64 phys_addr, void *virt_addr,
+kresult_t map_page(kernel::paging::ptable_top_ptr_t page_table, u64 phys_addr, void *virt_addr,
                    Page_Table_Arguments arg);
 } // namespace kernel::paging
