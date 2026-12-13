@@ -28,7 +28,9 @@
  */
 
 #pragma once
-#include <memory/paging.hh>
+#include <types.hh>
+#include <memory/paging_defs.hh>
+#include <lib/memory.hh>
 
 namespace kernel::x86_64::paging
 {
@@ -89,7 +91,7 @@ unsigned level_idx(void *ptr)
     return (reinterpret_cast<u64>(ptr) >> (9 * idx + 3)) & 0x1ff;
 }
 
-class x86_Page_Table final: public kernel::paging::Page_Table
+class x86_Page_Table
 {
 public:
     /// True if the page table is used by the current task
@@ -101,14 +103,19 @@ public:
     /// Atomically incerement and decrement active counter
     void atomic_active_sum(u64 val) noexcept;
 
-    virtual void invalidate_tlb(void *page) override;
-    virtual void invalidate_tlb(void *page, size_t size) override;
+    /**
+     * @brief Invalidates the TLB entries for the given page in the given page table
+     *
+     * @param page Page to be invalidated
+     */
+    void invalidate_tlb(void *page);
+    void invalidate_tlb(void *page, size_t size);
 
-    virtual void tlb_flush_all() override;
+    void tlb_flush_all();
 
 protected:
 
-    volatile u64 active_count = 0;
+    u64 active_count = 0;
 
 public:
     u64 pt_top_phys = -1UL;
@@ -117,25 +124,28 @@ public:
     u64 get_cr3() const { return (u64)pt_top_phys; }
 
     /**
-     * @brief Creates an initial page table, capturing pointer to the root level
-     * @param root Pointer to the root level of the page table
-     * @return klib::shared_ptr<RISCV64_Page_Table> A shared pointer to the page
-     * table
+     * @brief Maps the page to the virtual address
+     *
+     * This function maps the specified page to the virtual address with given *arg* arguments and
+     * adjusting and allocating memory for the appropriate paging structures as needed (in case of
+     * using multi-level page tables)
+     *
+     * @param page_addr Physical address of the page
+     * @param virt_addr Virtual address to where the page shall be mapped
+     * @param arg Arguments and protections with which the page should be mapped.
      */
-    static klib::shared_ptr<x86_Page_Table> capture_initial(u64 root);
+    kresult_t map(u64 page_addr, void *virt_addr,
+                          kernel::paging::Page_Table_Arguments arg) noexcept;
 
-    static klib::shared_ptr<x86_Page_Table> create_empty(int flags = 0);
+    void invalidate(kernel::paging::TLBShootdownContext &ctx, void *virt_addr,
+                            bool free);
 
-    // Maps the page with the appropriate permissions
-    virtual kresult_t map(u64 page_addr, void *virt_addr,
-                          Page_Table_Arguments arg) noexcept override;
-
-    virtual void invalidate(kernel::paging::TLBShootdownContext &ctx, void *virt_addr,
-                            bool free) override;
-
-    bool is_mapped(void *virt_addr) const override;
-
-    virtual ~x86_Page_Table();
+    /// @brief Checks whether page is mapped
+    ///
+    /// This function checks whether the page is mapped, without checking the allocation regions.
+    /// @returns true if the page is mapped.
+    /// @returns false if the page is not mapped.
+    bool is_mapped(void *virt_addr) const;
 
     static inline unsigned pt_index(void *addr)
     {
@@ -167,43 +177,32 @@ public:
         return index & 0777;
     }
 
-    Page_Info get_page_mapping(void *virt_addr) const override;
-
-    klib::shared_ptr<x86_Page_Table> create_clone();
+    /// Gets information for the page mapping.
+    kernel::paging::Page_Info get_page_mapping(void *virt_addr) const;
 
     constexpr static u64 l4_align = 4096UL * 512 * 512 * 512;
     constexpr static u64 l3_align = 4096UL * 512 * 512;
     constexpr static u64 l2_align = 4096UL * 512;
     constexpr static u64 l1_align = 4096UL;
 
-    static klib::shared_ptr<x86_Page_Table> get_page_table(u64 id);
-
     void apply() noexcept;
 
-    bool is_32bit() const { return flags & FLAG_32BIT; }
-
-    void *user_addr_max() const override;
+    /// Maximum address that a pointer from the userspace can have in a given page table
+    void *user_addr_max() const;
 
     kresult_t get_io_permissions();
 
-    virtual void arch_specific_shutdown_stuff(u16 flags) override;
+    void arch_specific_shutdown_stuff(u16 flags);
+
+    /// @brief Invalidates the pages in the given range, also invalidating TLB entries as needed.
+    /// @param virt_addr Virtual address of the start of the region that should be invalidated
+    /// @param size_bytes Size of the regions in bytes
+    /// @param free Indicates whether the pages should be freed after being invalidated
+    void invalidate_range(kernel::paging::TLBShootdownContext &ctx, void *virt_addr,
+                                  size_t size_bytes, bool free);
+
+    void init_captured(u64 root);
 protected:
-    /// @brief Inserts the page table into the map of the page tables
-    static kresult_t insert_global_page_tables(klib::shared_ptr<x86_Page_Table> table);
-
-    /// @brief Takes out this page table from the map of the page tables
-    void takeout_global_page_tables();
-
-    using page_table_map = klib::splay_tree_map<u64, klib::weak_ptr<x86_Page_Table>>;
-    /// @brief Map holding all the page tables. Currently using splay tree for
-    /// the storage
-    /// @todo Consider AVL or Red-Black tree instead for better concurrency
-    static page_table_map global_page_tables;
-    static Spinlock page_table_index_lock;
-
-    virtual void invalidate_range(kernel::paging::TLBShootdownContext &ctx, void *virt_addr,
-                                  size_t size_bytes, bool free) override;
-
     x86_Page_Table() = default;
 
     // Frees user pages
@@ -217,10 +216,9 @@ protected:
     static void map_return_rec_nofree(const x86_PAE_Entry *entry_virt, u64 alignment_log, u64 start,
                                       u64 end, u64 curr_start);
 
-    int flags = 0;
+    kresult_t init();
+    ~x86_Page_Table();
 };
-
-const u16 rec_map_index = 509;
 
 // Maps the pages. Returns the result
 u64 map_pages(u64 physical_address, void *virtual_address, size_t size_bytes,

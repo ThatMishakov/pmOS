@@ -105,17 +105,17 @@ void map_apic()
     if (!apic_mapped_addr)
         panic("Couldn't allocate virtual memory for LAPIC!!\n");
 
-    paging::Page_Table_Arguments arg = {
+    kernel::paging::Page_Table_Arguments arg = {
         .readable = true,
         .writeable = true,
         .user_access = false,
         .global = true,
         .execution_disabled = true,
         .extra = PAGE_SPECIAL,
-        .cache_policy = paging::Memory_Type::IONoCache,
+        .cache_policy = kernel::paging::Memory_Type::IONoCache,
     };
 
-    auto result = paging::map_kernel_page(apic_base, apic_mapped_addr, arg);
+    auto result = kernel::paging::map_kernel_page(apic_base, apic_mapped_addr, arg);
     if (result)
         panic("Failed to map LAPIC!!");
 }

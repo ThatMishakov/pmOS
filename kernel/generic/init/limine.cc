@@ -538,7 +538,7 @@ klib::unique_ptr<load_tag_generic> construct_load_tag_fdt()
 
 namespace kernel::paging
 {
-extern klib::shared_ptr<Arch_Page_Table> idle_page_table;
+extern klib::shared_ptr<Page_Table> idle_page_table;
 }
 
 void init(void);
@@ -709,9 +709,9 @@ void limine_main()
 
     // Init idle task page table
     #if !defined(__loongarch__) && !defined(__m68k__) && !defined(__aarch64__)
-    idle_page_table = Arch_Page_Table::capture_initial(kernel_ptable_top);
+    idle_page_table = Page_Table::capture_initial(kernel_ptable_top);
     #else
-    idle_page_table = Arch_Page_Table::create_empty();
+    idle_page_table = Page_Table::create_empty();
     #endif
     if (!idle_page_table)
         panic("Could not create idle page table");

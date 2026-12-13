@@ -89,10 +89,6 @@ protected:
     unsigned cr3 = -1;
     phys_addr_t bitmap_pages_phys = (phys_addr_t)-1;
 
-    using page_table_map = pmos::containers::map<u64, klib::weak_ptr<IA32_Page_Table>>;
-    static page_table_map global_page_tables;
-    static Spinlock page_table_index_lock;
-
     static kresult_t insert_global_page_tables(klib::shared_ptr<IA32_Page_Table> table);
     void takeout_global_page_tables();
 

@@ -9,7 +9,7 @@ namespace kernel::proc
 constexpr size_t FUTEX_HASH_BUCKETS = 256;
 
 struct FutexKey {
-    paging::Arch_Page_Table *page_table;
+    paging::Page_Table *page_table;
     ulong futex_addr;
 
     bool operator==(const TaskDescriptor &task) const

@@ -437,7 +437,7 @@ static void print_pt(u64 addr)
                          upper, pml4e & 0777, pdpe & 0777, pd_e & 0777, ptable_entry & 0777);
 }
 
-x86_Page_Table::Page_Info x86_Page_Table::get_page_mapping(void *virt_addr) const
+kernel::paging::Page_Info x86_Page_Table::get_page_mapping(void *virt_addr) const
 {
     Page_Info i {};
 
@@ -488,40 +488,30 @@ x86_Page_Table::Page_Info x86_Page_Table::get_page_mapping(void *virt_addr) cons
     return i;
 }
 
-klib::shared_ptr<x86_Page_Table> x86_Page_Table::capture_initial(u64 cr3)
+// klib::shared_ptr<kernel::paging::Page_Table> x86_Page_Table::capture_initial(u64 cr3)
+// {
+//     klib::shared_ptr<x86_Page_Table> t =
+//         klib::unique_ptr<x86_Page_Table>(new x86_Page_Table());
+
+//     if (not t)
+//         return nullptr;
+
+//     t->pt_top_phys = cr3;
+//     auto r         = insert_global_page_tables(t);
+//     if (r)
+//         return nullptr;
+
+//     return t;
+// }
+
+kresult_t x86_Page_Table::init()
 {
-    klib::shared_ptr<x86_Page_Table> t =
-        klib::unique_ptr<x86_Page_Table>(new x86_Page_Table());
-
-    if (not t)
-        return nullptr;
-
-    t->pt_top_phys = cr3;
-    auto r         = insert_global_page_tables(t);
-    if (r)
-        return nullptr;
-
-    return t;
-}
-
-klib::shared_ptr<x86_Page_Table> x86_Page_Table::create_empty(int flags)
-{
-    klib::shared_ptr<x86_Page_Table> new_table =
-        klib::unique_ptr<x86_Page_Table>(new x86_Page_Table());
-
-    if (not new_table)
-        return nullptr;
-
-    new_table->flags = flags;
-
     // Get a free page
     pmm::Page::page_addr_t p = -1;
 
     p = pmm::get_memory_for_kernel(1);
     if (pmm::alloc_failure(p))
-        return nullptr;
-
-    auto guard = pmos::utility::make_scope_guard([&]() { pmm::free_memory_for_kernel(p, 1); });
+        return -ENOMEM;
 
     // Map pages
     Temp_Mapper_Obj<x86_PAE_Entry> new_page_m(request_temp_mapper());
@@ -540,15 +530,9 @@ klib::shared_ptr<x86_Page_Table> x86_Page_Table::create_empty(int flags)
     // across all processes
     memcpy(new_page_m.ptr + 256, current_page_m.ptr + 256, 256 * sizeof(x86_PAE_Entry));
 
-    new_table->pt_top_phys = p;
+    pt_top_phys = p;
 
-    auto r = insert_global_page_tables(new_table);
-    if (r)
-        return nullptr;
-
-    guard.dismiss();
-
-    return new_table;
+    return 0;
 }
 
 ReturnStr<u64> kernel::x86::paging::create_empty_cr3(bool below_4gb)
@@ -578,8 +562,6 @@ ReturnStr<u64> kernel::x86::paging::create_empty_cr3(bool below_4gb)
 
 x86_Page_Table::~x86_Page_Table()
 {
-    takeout_global_page_tables();
-
     if (pt_top_phys != -1UL) {
         free_user_pages();
         pmm::free_memory_for_kernel(pt_top_phys, 1);
@@ -803,100 +785,27 @@ void x86_PAE_Entry::clear_auto()
     *this = x86_PAE_Entry();
 }
 
-klib::shared_ptr<x86_Page_Table> x86_Page_Table::create_clone()
-{
-    klib::shared_ptr<x86_Page_Table> new_table = create_empty();
-    if (not new_table)
-        return nullptr;
-
-    Auto_Lock_Scope_Double lock_guard(this->lock, new_table->lock);
-
-    if (!new_table->paging_regions.empty())
-        // Somebody has messed with the page table while it was being created
-        // I don't know if it's the best solution to not block the tables
-        // immediately but I believe it's better to block them for shorter time
-        // and abort the operation when someone tries to mess with the paging,
-        // which would either be very poor coding or a bug anyways
-        return nullptr;
-
-    auto guard = pmos::utility::make_scope_guard([&]() {
-        // Remove all the regions. It might not be necessary, since
-        // it should be handled by the destructor but in case somebody from
-        // userspace does weird stuff with the
-        // not-yet-fully-constructed page table, it's better to give them an
-        // empty table
-
-        auto ctx = TLBShootdownContext::create_userspace(*new_table);
-
-        auto it = new_table->paging_regions.begin();
-        while (it != new_table->paging_regions.end()) {
-            auto region_start = it->start_addr;
-            auto region_size  = it->size;
-
-            it->prepare_deletion();
-            new_table->paging_regions.erase(it);
-            it->rcu_free();
-
-            invalidate_range(ctx, region_start, region_size, true);
-
-            it = new_table->paging_regions.begin();
-        }
-    });
-
-    free_user_pages();
-    {
-        auto ctx = TLBShootdownContext::create_userspace(*this);
-        ctx.invalidate_all();
-    }
-
-    for (auto &reg: this->paging_regions) {
-        auto r = reg.clone_to(new_table, reg.start_addr, reg.access_type);
-        if (r)
-            return nullptr;
-    }
-
-    guard.dismiss();
-
-    return new_table;
-}
-
-x86_Page_Table::page_table_map x86_Page_Table::global_page_tables;
-Spinlock x86_Page_Table::page_table_index_lock;
-
-kresult_t
-    x86_Page_Table::insert_global_page_tables(klib::shared_ptr<x86_Page_Table> table)
-{
-    Auto_Lock_Scope local_lock(page_table_index_lock);
-    auto p = global_page_tables.insert({table->id, table});
-    if (p.first == global_page_tables.end()) [[unlikely]]
-        return -ENOMEM;
-
-    if (not p.second) [[unlikely]]
-        return -EEXIST;
-
-    return 0;
-}
-
-void x86_Page_Table::takeout_global_page_tables()
-{
-    Auto_Lock_Scope local_lock(page_table_index_lock);
-    global_page_tables.erase_if_exists(this->id);
-}
-
 void x86_Page_Table::apply() noexcept {
+    auto pt = static_cast<Page_Table *>(this);
+    auto id = pt->id;
+
     apply_io_bitmap(bitmap_pages_phys, id);
     setCR3((u64)pt_top_phys);
 }
 
 void x86_Page_Table::arch_specific_shutdown_stuff(u16 flags)
 {
+    auto pt = static_cast<Page_Table *>(this);
+
     if (flags & 0x01)
-        apply_io_bitmap(bitmap_pages_phys, id, true);
+        apply_io_bitmap(bitmap_pages_phys, pt->id, true);
 }
 
 kresult_t x86_Page_Table::get_io_permissions()
 {
-    Auto_Lock_Scope l(lock);
+    auto pt = static_cast<Page_Table *>(this);
+
+    Auto_Lock_Scope l(pt->lock);
     if (bitmap_pages_phys != -1UL)
         return 0;
 
@@ -908,8 +817,7 @@ kresult_t x86_Page_Table::get_io_permissions()
     clear_page(p + PAGE_SIZE);
 
     bitmap_pages_phys = p;
-
-    auto tlb_ctx = TLBShootdownContext::create_userspace(*this);
+    auto tlb_ctx = TLBShootdownContext::create_userspace(*pt);
     tlb_ctx.get_arch_flags() |= 0x01;
 
     return 0;
@@ -932,16 +840,6 @@ void kernel::paging::invalidate_tlb_kernel(void *addr, size_t size)
 {
     for (u64 i = 0; i < size; i += 4096)
         invlpg((void *)((char *)addr + i));
-}
-
-klib::shared_ptr<x86_Page_Table> x86_Page_Table::get_page_table(u64 id)
-{
-    Auto_Lock_Scope local_lock(page_table_index_lock);
-    auto p = global_page_tables.find(id);
-    if (p == global_page_tables.end())
-        return nullptr;
-
-    return p->second.lock();
 }
 
 static bool check_level(void *ptr, unsigned level, u64 phys_page_level, ulong err)
@@ -1015,7 +913,10 @@ bool page_mapped_safe(void *pagefault_cr2, ulong err)
 
 void *x86_Page_Table::user_addr_max() const
 {
-    if (flags & FLAG_32BIT)
+    auto pt = static_cast<const Page_Table *>(this);
+    auto flags = pt->flags;
+
+    if (flags & kernel::paging::FLAG_32BIT)
         return (void *)0x100000000;
     if (use_5lvl_paging)
         return (void *)(1ULL << 56);
@@ -1079,4 +980,9 @@ Memory_Type x86_PAE_Entry::get_cache_type() const
         return Memory_Type::Framebuffer;
 
     return Memory_Type::IONoCache;
+}
+
+void x86_Page_Table::init_captured(u64 cr3)
+{
+    pt_top_phys = cr3;
 }

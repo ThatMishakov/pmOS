@@ -42,7 +42,7 @@ void init_kvmclock()
     if (!vaddr)
         panic("Failed to alloc virt space for kvmclock!\n");
 
-    paging::Page_Table_Arguments pta = {
+    kernel::paging::Page_Table_Arguments pta = {
         .readable           = true,
         .writeable          = false,
         .user_access        = false,

@@ -360,7 +360,7 @@ void init_memory(ultra_boot_context *ctx)
 
 namespace kernel::paging
 {
-extern klib::shared_ptr<Arch_Page_Table> idle_page_table;
+extern klib::shared_ptr<Page_Table> idle_page_table;
 }
 
 void init_scheduling_on_bsp();
@@ -696,9 +696,9 @@ void ultra_main(struct ultra_boot_context *ctx, uint32_t magic)
     init_acpi(attr.acpi_rsdp_address);
 
     #if defined(__x86_64__) || defined(__i386__)
-    kernel::paging::idle_page_table = Arch_Page_Table::capture_initial(idle_cr3);
+    kernel::paging::idle_page_table = Page_Table::capture_initial(idle_cr3);
     #else
-    kernel::paging::idle_page_table = Arch_Page_Table::create_empty();
+    kernel::paging::idle_page_table = Page_Table::create_empty();
     #endif
     if (!kernel::paging::idle_page_table)
         panic("Could not create idle page table");

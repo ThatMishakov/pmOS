@@ -44,13 +44,13 @@ static u32 *map_ioapic(u32 phys_addr)
     if (!ptr)
         panic("Could not map ioapic\n");
 
-    const paging::Page_Table_Arguments arg = {.readable           = true,
+    const kernel::paging::Page_Table_Arguments arg = {.readable           = true,
                                               .writeable          = true,
                                               .user_access        = false,
                                               .global             = true,
                                               .execution_disabled = true,
                                               .extra              = PAGING_FLAG_NOFREE,
-                                              .cache_policy       = paging::Memory_Type::IONoCache};
+                                              .cache_policy       = kernel::paging::Memory_Type::IONoCache};
 
     auto result = map_kernel_pages(phys_addr & ~PAGE_MASK, ptr, size, arg);
     if (result)

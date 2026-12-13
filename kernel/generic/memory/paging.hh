@@ -39,6 +39,8 @@
 #include <sched/sched_queue.hh>
 #include <types.hh>
 #include <utility>
+#include "paging_defs.hh"
+#include <paging/arch_paging.hh>
 
 #if defined(__x86_64__) || defined(__riscv) || defined(__aarch64__)
 #define USE_SOFTWARE_DIRECT_MAP
@@ -65,26 +67,20 @@ namespace kernel::paging {
 #define PAGING_FLAG_STRUCT_PAGE 0x01
 #define PAGING_FLAG_NOFREE 0x02
 
-
-/// @brief Memory mapping type
-enum class Memory_Type { Normal, MemoryNoCache, IONoCache, Framebuffer, IORelaxed, IOPosted };
-
-/// @brief Arguments for mapping of pages
-struct Page_Table_Arguments {
-    u8 readable : 1           = 1;
-    u8 writeable : 1          = 0;
-    u8 user_access : 1        = 0;
-    u8 global : 1             = 0;
-    u8 execution_disabled : 1 = 0;
-    u8 extra : 2              = 0;
-    Memory_Type cache_policy  = Memory_Type::Normal;
-};
-
 class Mem_Object;
 struct Mem_Object_Data {
     size_t handles_ref_count = 0;
     u8 max_privilege_mask = 0;
 };
+
+// Arch-generic pointer to the physical address of the top-level page table
+#if defined(__i386__) || defined(__m68k__)
+using ptable_top_ptr_t = u32;
+#else
+using ptable_top_ptr_t = u64;
+#endif
+
+constexpr unsigned FLAG_32BIT = 0x01;
 
 class Page_Table;
 
@@ -196,7 +192,7 @@ struct Page_Info {
  * actual architecture-dependant storage and page table implementations and also for "virtual page
  * tables" used for sending memory regions inside the messages.
  */
-class Page_Table: public klib::enable_shared_from_this<Page_Table>
+class Page_Table: public Arch_Page_Table, public klib::enable_shared_from_this<Page_Table>
 {
 public:
     /// Map containing user space memory regions. If the address is not covered by any of the
@@ -226,7 +222,7 @@ public:
     /// trees) against nefarious userspace and concurrent pagefaults
     Spinlock lock;
 
-    virtual ~Page_Table();
+    ~Page_Table();
 
     Page_Table(const Page_Table &) = delete;
     Page_Table(Page_Table &&)      = delete;
@@ -243,8 +239,6 @@ public:
 
     /// ORable flags that can be used to indicate different protection levels.
     using Protection = ::Protection;
-
-    constexpr static int FLAG_32BIT = 1;
 
     /// Flags used by regions properties and creation
     enum Flags {
@@ -377,56 +371,8 @@ public:
     /// Gets a page table by its id or throws an exception if no page table was found
     static klib::shared_ptr<Page_Table> get_page_table_throw(u64 id);
 
-    /**
-     * @brief Maps the page to the virtual address
-     *
-     * This function maps the specified page to the virtual address with given *arg* arguments and
-     * adjusting and allocating memory for the appropriate paging structures as needed (in case of
-     * using multi-level page tables)
-     *
-     * @param page_addr Physical address of the page
-     * @param virt_addr Virtual address to where the page shall be mapped
-     * @param arg Arguments and protections with which the page should be mapped.
-     */
-    [[nodiscard]] virtual kresult_t map(phys_addr_t page_addr, void *virt_addr,
-                                        Page_Table_Arguments arg) = 0;
-
+    using Arch_Page_Table::map;
     kresult_t map(Page_Info info, void *virt_addr);
-
-    // /// Return structure used with check_if_allocated_and_set_flag()
-    // struct Check_Return_Str {
-    //     u8 prev_flags = 0;
-    //     bool allocated = 0;
-    // };
-
-    // /**
-    //  * @brief Checks if the page is allocated and if it is not, sets a flag
-    //  *
-    //  * This function checks if the page is allocated. If it is, it signals that is it allocated
-    //  and returns current flags. Otherwise, it sets the
-    //  * flag in the *flag* parameter and returns the old flag.
-    //  *
-    //  * @param virt_addr Virtual address that is checked.
-    //  * @param flag Flag to be set in case the page is not allocated
-    //  * @param arg Arguments for the allocation of the new structures, in case multilevel pagins
-    //  structures are in use
-    //  * @return Returns old flag value and whether the page is allocated.
-    //  */
-    // virtual Check_Return_Str check_if_allocated_and_set_flag(u64 virt_addr, u8 flag,
-    // Page_Table_Arguments arg) = 0;
-
-    /// @brief Checks whether page is mapped
-    ///
-    /// This function checks whether the page is mapped, without checking the allocation regions.
-    /// @returns true if the page is mapped.
-    /// @returns false if the page is not mapped.
-    virtual bool is_mapped(void *addr) const;
-
-    // Creates an empty page table, preparing appropriately the kernel entries
-    // virtual klib::shared_ptr<Page_Table> create_empty_from_existing() = 0;
-
-    /// Maximum address that a pointer from the userspace can have in a given page table
-    virtual void *user_addr_max() const = 0;
 
     /// Returns true if the address should not accessible to the user
     inline bool is_in_kernel_space(void *virt_addr)
@@ -456,9 +402,6 @@ public:
     ReturnStr<std::pair<void *, size_t>> atomic_transfer_region(const klib::shared_ptr<Page_Table> &to,
                                              void *region_orig, void *prefered_to, unsigned access, bool fixed);
 
-    /// Gets information for the page mapping.
-    [[nodiscard]] virtual Page_Info get_page_mapping(void *virt_addr) const = 0;
-
     /**
      * @brief Deletes a memory region identified by (starting at) *region_start*
      *
@@ -468,15 +411,6 @@ public:
      * is not, an error is thrown
      */
     kresult_t atomic_delete_region(void *region_start);
-
-    /**
-     * @brief Invalidates the TLB entries for the given page in the given page table
-     *
-     * @param page Page to be invalidated
-     */
-    virtual void invalidate_tlb(void *page)            = 0;
-    virtual void invalidate_tlb(void *start, size_t size) = 0;
-    virtual void tlb_flush_all()                     = 0;
 
     /**
      * @brief Copies the data from kernel to the user space
@@ -492,19 +426,12 @@ public:
      * operation should be repeated once the pages are available.
      * @throw Kern_Exception If the operation is not successfull
      */
-    virtual ReturnStr<bool> atomic_copy_to_user(void *to, const void *from, size_t size);
+    ReturnStr<bool> atomic_copy_to_user(void *to, const void *from, size_t size);
 
     /// @brief Checks if the pages exists and invalidates it, invalidating TLB entries if needed
     /// @param virt_addr Virtual address of the page
     /// @param free Indicates whether the page should be freed or not after invalidating
-    virtual void invalidate(TLBShootdownContext &ctx, void *virt_addr, bool free);
-
-    /// @brief Invalidates the pages in the given range, also invalidating TLB entries as needed.
-    /// @param virt_addr Virtual address of the start of the region that should be invalidated
-    /// @param size_bytes Size of the regions in bytes
-    /// @param free Indicates whether the pages should be freed after being invalidated
-    virtual void invalidate_range(TLBShootdownContext &ctx, void *virt_addr, size_t size_bytes,
-                                  bool free) = 0;
+    void invalidate(TLBShootdownContext &ctx, void *virt_addr, bool free);
 
     void apply_cpu(sched::CPU_Info *cpu);
     void unapply_cpu(sched::CPU_Info *cpu);
@@ -512,16 +439,28 @@ public:
     // TODO: Calling this on page table is weird
     static void trigger_shootdown(Page_Table *maybe_page_table, sched::CPU_Info *cpu);
 
-    virtual inline void arch_specific_shutdown_stuff(u16 flags)
-    {
-        (void)flags;
-    }
-
     // Pushes the blocked task to the page table's blocked queue (binary tree), if it's not
     // in it already. This does not check if it can be unblocked immediately.
     void atomic_push_blocked_task(proc::TaskDescriptor *task, const void *page);
 
-    [[nodiscard]] virtual bool page_pending(void *virt_addr) const;
+    [[nodiscard]] bool page_pending(void *virt_addr) const;
+
+    static klib::shared_ptr<Page_Table> create_empty(int flags = 0);
+
+    klib::shared_ptr<Page_Table> create_clone();
+
+    /**
+     * @brief Creates an initial page table, capturing pointer to the root level
+     * @param root Pointer to the root level of the page table
+     * @return klib::shared_ptr<RISCV64_Page_Table> A shared pointer to the page
+     * table
+     */
+    static klib::shared_ptr<kernel::paging::Page_Table> capture_initial(ptable_top_ptr_t root);
+
+    unsigned flags = 0;
+    bool is_32bit() const;
+
+    bool is_mapped(void *ptr) const;
 protected:
     Page_Table() = default;
 
@@ -545,16 +484,12 @@ protected:
     TLBShootdownContext *shootdown_descriptor = nullptr;
 
     friend class TLBShootdownContext;
+private:
+    static kresult_t insert_global_page_tables(klib::shared_ptr<Page_Table>);
+    void remove_global_page_tables();
 };
 
 extern int kernel_pt_generation;
-
-// Arch-generic pointer to the physical address of the top-level page table
-#if defined(__i386__) || defined(__m68k__)
-using ptable_top_ptr_t = u32;
-#else
-using ptable_top_ptr_t = u64;
-#endif
 
 // Generic function to map a page
 kresult_t map_page(ptable_top_ptr_t page_table, u64 phys_addr, void *virt_addr,
