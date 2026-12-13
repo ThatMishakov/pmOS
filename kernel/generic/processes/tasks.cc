@@ -48,7 +48,7 @@
 
 namespace kernel::paging
 {
-extern klib::shared_ptr<kernel::paging::Arch_Page_Table> idle_page_table;
+extern klib::shared_ptr<kernel::paging::Page_Table> idle_page_table;
 }
 
 namespace kernel::proc
@@ -112,7 +112,7 @@ TaskDescriptor *TaskDescriptor::create(Process *parent, TaskDescriptor::Privileg
 }
 
 ReturnStr<std::tuple<size_t, load_tag_stack_descriptor>>
-    TaskDescriptor::init_stack(klib::shared_ptr<paging::Arch_Page_Table> optional_existing_table)
+    TaskDescriptor::init_stack(klib::shared_ptr<paging::Page_Table> optional_existing_table)
 {
     // TODO: Check if page table exists and that task is uninited
     assert(sched_lock.is_locked());
@@ -290,14 +290,14 @@ kresult_t TaskDescriptor::create_new_page_table(int flags)
     if (page_table)
         return -EEXIST;
 
-    auto table = paging::Arch_Page_Table::create_empty(flags);
+    auto table = paging::Page_Table::create_empty(flags);
     if (!table)
         return -ENOMEM;
 
     return register_page_table(klib::move(table));
 }
 
-kresult_t TaskDescriptor::register_page_table(klib::shared_ptr<paging::Arch_Page_Table> table)
+kresult_t TaskDescriptor::register_page_table(klib::shared_ptr<paging::Page_Table> table)
 {
     assert(table);
 
@@ -323,11 +323,11 @@ kresult_t TaskDescriptor::register_page_table(klib::shared_ptr<paging::Arch_Page
 }
 
 kresult_t
-    TaskDescriptor::atomic_register_page_table(klib::shared_ptr<paging::Arch_Page_Table> table)
+    TaskDescriptor::atomic_register_page_table(klib::shared_ptr<paging::Page_Table> table)
 {
     Auto_Lock_Scope scope_lock(sched_lock);
 
-    return register_page_table(klib::forward<klib::shared_ptr<paging::Arch_Page_Table>>(table));
+    return register_page_table(klib::forward<klib::shared_ptr<paging::Page_Table>>(table));
 }
 
 #ifdef __x86_64__
@@ -353,7 +353,7 @@ kresult_t
 #endif
 
 ReturnStr<
-    std::optional<std::tuple<ulong, load_tag_elf_phdr, klib::shared_ptr<paging::Arch_Page_Table>>>>
+    std::optional<std::tuple<ulong, load_tag_elf_phdr, klib::shared_ptr<paging::Page_Table>>>>
     TaskDescriptor::load_elf_into_memory(klib::shared_ptr<paging::Mem_Object> elf)
 {
     Elf32_Ehdr header;
@@ -390,7 +390,7 @@ ReturnStr<
     }
 
     if (header.e_machine == EM_386)
-        paging_flags |= paging::Page_Table::FLAG_32BIT;
+        paging_flags |= paging::FLAG_32BIT;
 #else
     if (header.e_machine != ELF_INSTR_SET) {
         log::serial_logger.printf("Kernel: ELF header machine mismatch: %x, expected %x\n", header.e_machine, ELF_INSTR_SET);
@@ -398,7 +398,7 @@ ReturnStr<
     }
 #endif
 
-    klib::shared_ptr<paging::Arch_Page_Table> table;
+    klib::shared_ptr<paging::Page_Table> table;
     ulong program_entry;
     load_tag_elf_phdr phdr_tag = {LOAD_TAG_ELF_PHDR_HEADER, 0, 0, 0, 0};
     size_t load_count          = 0;
@@ -441,7 +441,7 @@ ReturnStr<
             return {};
 
         // Create a new page table
-        table = paging::Arch_Page_Table::create_empty(paging_flags);
+        table = paging::Page_Table::create_empty(paging_flags);
         if (!table)
             return Error(-ENOMEM);
 
@@ -541,7 +541,7 @@ ReturnStr<
             return {};
 
         // Create a new page table
-        table = paging::Arch_Page_Table::create_empty(paging_flags);
+        table = paging::Page_Table::create_empty(paging_flags);
         if (!table)
             return Error(-ENOMEM);
 
@@ -606,7 +606,7 @@ ReturnStr<
     }
 
     return std::optional<
-        std::tuple<ulong, load_tag_elf_phdr, klib::shared_ptr<paging::Arch_Page_Table>>> {
+        std::tuple<ulong, load_tag_elf_phdr, klib::shared_ptr<paging::Page_Table>>> {
         std::make_tuple(program_entry, phdr_tag, klib::move(table))};
 }
 

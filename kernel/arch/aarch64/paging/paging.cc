@@ -3,6 +3,7 @@
 #include <arm_asm.hh>
 #include <pmos/utility/scope_guard.hh>
 #include <kern_logger/kern_logger.hh>
+#include <memory/paging.hh>
 
 DEFINE_SYSREG(MAIR_EL1)
 DEFINE_SYSREG(TTBR0_EL1)
@@ -40,11 +41,6 @@ u64 max_phys_addr = 0;
 phys_addr_t kernel::paging::arch_phys_addr_limit()
 {
     return max_phys_addr;
-}
-
-bool AArch64_Page_Table::is_32bit() const
-{
-    return flags & FLAG_32BIT;
 }
 
 u64 kernel_page_table = 0;
@@ -206,11 +202,11 @@ u64 construct_table(u64 phys_addr, Page_Table_Arguments arg)
     return pte;
 }
 
-Page_Info decode_pte(u64 pte, unsigned level)
+kernel::paging::Page_Info decode_pte(u64 pte, unsigned level)
 {
     bool is_block = level != 0;
 
-    Page_Info i {};
+    kernel::paging::Page_Info i {};
     i.is_allocated = !!(pte & DESCR_PRESENT);
     i.invalid       = is_block == !(pte & DESCR_TABLE);
     i.user_access   = !!(pte & (1 << 6));
@@ -267,9 +263,9 @@ result_t map_page_recursive(u64 page_table_addr, u64 phys_addr, void *virt_addr,
     }
 }
 
-Page_Info get_mapping_recursive(u64 page_table_addr, void *virt_addr, unsigned level)
+kernel::paging::Page_Info get_mapping_recursive(u64 page_table_addr, void *virt_addr, unsigned level)
 {
-    Page_Info i {};
+    kernel::paging::Page_Info i {};
     Temp_Mapper_Obj<u64> mapper(request_temp_mapper());
     u64 *page_table = mapper.map(page_table_addr);
     auto idx = page_ptr_idx(virt_addr, level);
@@ -451,7 +447,7 @@ kresult_t kernel::paging::map_kernel_pages(phys_addr_t phys_addr, void *virt_add
     return map_pages(kernel_page_table, phys_addr, virt_addr, size, arg);
 }
 
-Page_Info AArch64_Page_Table::get_page_mapping(void *virt_addr) const
+kernel::paging::Page_Info AArch64_Page_Table::get_page_mapping(void *virt_addr) const
 {
     assert(page_directory != PAGE_DIRECTORY_INITIALIZER);
     return get_mapping_recursive(page_directory, virt_addr, top_level);
@@ -475,99 +471,21 @@ kresult_t paging::unmap_kernel_page(kernel::paging::TLBShootdownContext& ctx, vo
     return 0;
 }
 
-klib::shared_ptr<AArch64_Page_Table> AArch64_Page_Table::create_empty(int flags)
+kresult_t AArch64_Page_Table::init()
 {
-    auto new_table = klib::make_shared<AArch64_Page_Table>();
-    if (!new_table)
-        return nullptr;
-
-    new_table->flags = flags;
-
     auto n = pmm::get_memory_for_kernel(1);
     if (pmm::alloc_failure(n))
-        return nullptr;
+        return -ENOMEM;
 
-    new_table->page_directory = n;
+    page_directory = n;
+    clear_page(page_directory);
 
-    clear_page(new_table->page_directory);
-
-    auto result = insert_global_page_tables(new_table);
-    return result ? nullptr : new_table;
-}
-
-klib::shared_ptr<AArch64_Page_Table> AArch64_Page_Table::create_clone()
-{
-    klib::shared_ptr<AArch64_Page_Table> new_table = create_empty();
-    if (!new_table)
-        return nullptr;
-
-    Auto_Lock_Scope_Double scope_guard(this->lock, new_table->lock);
-
-    if (!new_table->paging_regions.empty())
-        return nullptr; // "page table is already cloned"
-
-    // This gets called on error
-    auto guard = pmos::utility::make_scope_guard([&]() {
-        auto tlb_ctx = TLBShootdownContext::create_userspace(*new_table);
-
-        auto it = new_table->paging_regions.begin();
-        while (it != new_table->paging_regions.end()) {
-            auto region_start = it->start_addr;
-            auto region_size  = it->size;
-
-            it->prepare_deletion();
-            new_table->paging_regions.erase(it);
-
-            new_table->invalidate_range(tlb_ctx, region_start, region_size, true);
-
-            it = new_table->paging_regions.begin();
-        }
-    });
-
-    free_all_pages();
-    {
-        auto ctx = TLBShootdownContext::create_userspace(*this);
-        ctx.invalidate_all();
-    }
-
-    for (auto &reg: this->paging_regions) {
-        auto result = reg.clone_to(new_table, reg.start_addr, reg.access_type);
-        if (result)
-            return nullptr;
-    }
-
-    guard.dismiss();
-
-    return new_table;
+    return 0;
 }
 
 kresult_t AArch64_Page_Table::map(u64 page_addr, void *virt_addr, ::kernel::paging::Page_Table_Arguments arg)
 {
     return map_page(page_directory, page_addr, virt_addr, arg);
-}
-
-pmos::containers::map<u64, klib::shared_ptr<AArch64_Page_Table>> page_tables;
-Spinlock page_tables_lock;
-
-kresult_t
-    AArch64_Page_Table::insert_global_page_tables(klib::shared_ptr<AArch64_Page_Table> t)
-{
-    assert(t);
-    auto id = t->id;
-    Auto_Lock_Scope l(page_tables_lock);
-    return page_tables.insert_noexcept({id, std::move(t)}).second ? 0 : -ENOMEM;
-}
-
-void AArch64_Page_Table::takeout_global_page_tables()
-{
-    Auto_Lock_Scope l(page_tables_lock);
-    page_tables.erase(id);
-}
-
-klib::shared_ptr<AArch64_Page_Table> AArch64_Page_Table::get_page_table(u64 id) noexcept
-{
-    auto it = page_tables.find(id);
-    return it == page_tables.end() ? nullptr : it->second;
 }
 
 void AArch64_Page_Table::free_all_pages()
@@ -582,13 +500,12 @@ AArch64_Page_Table::~AArch64_Page_Table()
         free_all_pages();
         pmm::free_memory_for_kernel(page_directory, 1);
     }
-
-    takeout_global_page_tables();
 }
 
 void *AArch64_Page_Table::user_addr_max() const
 {
-    if (is_32bit())
+    auto pt = static_cast<const kernel::paging::Page_Table *>(this);
+    if (pt->is_32bit())
         return (void *)0x10000000; // 4GB
     else
         return (void *)((u64)1 << va_bits);

@@ -43,7 +43,7 @@
 
 namespace kernel::paging
 {
-klib::shared_ptr<kernel::paging::Arch_Page_Table> idle_page_table;
+klib::shared_ptr<kernel::paging::Page_Table> idle_page_table;
 }
 
 using namespace kernel::proc;

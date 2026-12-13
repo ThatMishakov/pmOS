@@ -701,7 +701,7 @@ static inline u64 psci_hvc(
 namespace kernel::paging {
 
 // This can't go in a header because of reasons
-extern klib::shared_ptr<kernel::paging::Arch_Page_Table> idle_page_table;
+extern klib::shared_ptr<kernel::paging::Page_Table> idle_page_table;
 
 }
 

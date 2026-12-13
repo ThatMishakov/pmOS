@@ -28,7 +28,7 @@
  */
 
 #pragma once
-#include <memory/paging.hh>
+#include <memory/paging_defs.hh>
 #include <types.hh>
 
 namespace kernel::paging
@@ -95,8 +95,6 @@ struct RISCV64_PTE {
 constexpr ulong RISCV_PAGE_VALID = 1 << 0;
 
 // Active number of paging levels of the system, e.g. 4 for SV48.
-// At this moment, 4 is hardcoded, but this can be adjusted during the boot
-// tu support SV57 or SV39 on systems with little memory
 inline u8 riscv64_paging_levels = 4;
 
 // Flushes the given page from the TLB cache
@@ -134,47 +132,11 @@ bool page_mapped(const void *virt_addr, int intno);
 
 
 /* final allow virtual functions optimizations */
-class RISCV64_Page_Table final: public ::kernel::paging::Page_Table
+class RISCV64_Page_Table
 {
 public:
-    // Gets the page table by its ID
-    static klib::shared_ptr<RISCV64_Page_Table> get_page_table(u64 id) noexcept;
-
-    /**
-     * @brief Creates an initial page table, capturing pointer to the root level
-     * @param root Pointer to the root level of the page table
-     * @return klib::shared_ptr<RISCV64_Page_Table> A shared pointer to the page
-     * table
-     */
-    static klib::shared_ptr<RISCV64_Page_Table> capture_initial(u64 root);
-
-    /**
-     * @brief Creates a clone of this page table
-     *
-     * This function creates a new page table, which is a 'clone' of this page
-     * table. The clone references the same memory objects and the same memory
-     * regions, with the memory layout being the same in such a way that the new
-     * task using the page table will see the same memory layout and contents as
-     * the original task. This function is somewhat abstract as it doesn't
-     * actually have to clone the page tables, but can transform the memory into
-     * copy on write, or do other things, as long as the previous condition is
-     * met.
-     *
-     * @return klib::shared_ptr<RISCV64_Page_Table> A clone of the page table
-     */
-    klib::shared_ptr<RISCV64_Page_Table> create_clone();
-
-    /**
-     * @brief Creates an empty page table
-     *
-     * This function creates a new empty page table. The correct kernel tables
-     * are inherited, and the userspace has empty address space with no mappings
-     * and memory regions.
-     *
-     * @return klib::shared_ptr<RISCV64_Page_Table> A pointer to the new page
-     * table
-     */
-    static klib::shared_ptr<RISCV64_Page_Table> create_empty(int flags = 0);
+    void init_captured(u64 root);
+    kresult_t init();
 
     /// @brief Atomically add to the active_counter
     ///
@@ -193,67 +155,51 @@ public:
     /// @brief Maximum address that the user space is allowed to use
     /// @return u64 the number, addresses before which are allowed for user
     /// space
-    virtual void *user_addr_max() const override;
+    void *user_addr_max() const;
 
     /// Invalidate (return) the page table entry for the given virtual address.
     /// If free is set to true, the page is also returned to the page frame
     /// allocator
     /// @param virt_addr Virtual address of the page
     /// @param free Whether the page needs to be freed
-    void invalidate(kernel::paging::TLBShootdownContext &ctx, void *virt_addr, bool free) noexcept override;
+    void invalidate(kernel::paging::TLBShootdownContext &ctx, void *virt_addr, bool free) noexcept;
 
     /// Checks if the page is mapped
-    bool is_mapped(void *virt_addr) const noexcept override;
+    bool is_mapped(void *virt_addr) const noexcept;
 
-    Page_Info get_page_mapping(void *virt_addr) const override;
+    kernel::paging::Page_Info get_page_mapping(void *virt_addr) const;
 
-    virtual void invalidate_range(kernel::paging::TLBShootdownContext &ctx, void *virt_addr, size_t size_bytes,
-                                  bool free) override;
+    void invalidate_range(kernel::paging::TLBShootdownContext &ctx, void *virt_addr, size_t size_bytes,
+                                  bool free);
 
-    virtual kresult_t map(u64 page_addr, void *virt_addr,
-                          kernel::paging::Page_Table_Arguments arg) override;
+    kresult_t map(u64 page_addr, void *virt_addr,
+                          kernel::paging::Page_Table_Arguments arg);
 
-    virtual ~RISCV64_Page_Table() override;
+    ~RISCV64_Page_Table();
 
     // Clears the TLB cache for the given page
-    void invalidate_tlb(void *page) override;
-    void invalidate_tlb(void *start, size_t size) override;
-    void tlb_flush_all() override;
+    void invalidate_tlb(void *page);
+    void invalidate_tlb(void *start, size_t size);
+    void tlb_flush_all();
 
-    bool is_32bit() const noexcept { return false; }
+    inline void arch_specific_shutdown_stuff(unsigned) {}
 
 protected:
-    /// Root node/top level of paging structures
-    u64 table_root = 0;
-
     RISCV64_Page_Table() = default;
-
-private:
-    // There is an interesting pattern for this:
-    // https://en.wikipedia.org/wiki/Curiously_recurring_template_pattern#Object_counter
-    // But it seems to be very clunky with shared pointers, so I'm not using it
-
-    /// @brief Inserts the page table into the map of the page tables
-    static kresult_t insert_global_page_tables(klib::shared_ptr<RISCV64_Page_Table> table);
-
-    /// @brief Takes out this page table from the map of the page tables
-    void takeout_global_page_tables();
-
-    using page_table_map = klib::splay_tree_map<u64, klib::weak_ptr<RISCV64_Page_Table>>;
-    /// @brief Map holding all the page tables. Currently using splay tree for
-    /// the storage
-    /// @todo Consider AVL or Red-Black tree instead for better concurrency
-    static page_table_map global_page_tables;
-    static Spinlock page_table_index_lock;
-
-    /// Counter of how many Harts have this page table active
-    u64 active_counter = 0;
 
     /// Frees user space pages. Should be called when deleting the page table
     /// pointer
     void free_user_pages();
+
+private:
+    static constexpr u64 ROOT_INIT = -1;
+    /// Root node/top level of paging structures
+    u64 table_root = ROOT_INIT;
+
+    /// Counter of how many Harts have this page table active
+    u64 active_counter = 0;
 };
 
-RISCV64_Page_Table::Page_Info get_kernel_page_mapping(const void *virt_addr);
+kernel::paging::Page_Info get_kernel_page_mapping(const void *virt_addr);
 
 } // namespace kernel::riscv64::paging

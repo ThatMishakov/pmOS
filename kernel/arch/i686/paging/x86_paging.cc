@@ -2,6 +2,7 @@
 
 #include <memory/mem_object.hh>
 #include <memory/pmm.hh>
+#include <memory/paging.hh>
 #include <memory>
 #include <pmos/utility/scope_guard.hh>
 #include <utility>
@@ -25,9 +26,6 @@ u32 idle_cr3 = 0;
 
 namespace kernel::ia32::paging
 {
-
-IA32_Page_Table::page_table_map IA32_Page_Table::global_page_tables;
-Spinlock IA32_Page_Table::page_table_index_lock;
 
 void IA32_Page_Table::apply() { setCR3(cr3); }
 
@@ -188,9 +186,9 @@ kresult_t ia32_map_page(u32 cr3, u64 phys_addr, void *virt_addr,
     }
 }
 
-static IA32_Page_Table::Page_Info get_page_mapping(u32 cr3, const void *virt_addr)
+static kernel::paging::Page_Info get_page_mapping(u32 cr3, const void *virt_addr)
 {
-    IA32_Page_Table::Page_Info i {};
+    kernel::paging::Page_Info i {};
     if (!use_pae) {
         kernel::paging::Temp_Mapper_Obj<u32> mapper(kernel::paging::request_temp_mapper());
         u32 *active_pt = mapper.map(cr3);
@@ -258,7 +256,7 @@ static IA32_Page_Table::Page_Info get_page_mapping(u32 cr3, const void *virt_add
     return i;
 }
 
-IA32_Page_Table::Page_Info IA32_Page_Table::get_page_mapping(void *virt_addr) const
+kernel::paging::Page_Info IA32_Page_Table::get_page_mapping(void *virt_addr) const
 {
     return paging::get_page_mapping(cr3, virt_addr);
 }
@@ -593,30 +591,9 @@ void IA32_Page_Table::invalidate_tlb(void *page, size_t size)
         setCR3(getCR3());
 }
 
-klib::shared_ptr<IA32_Page_Table> IA32_Page_Table::capture_initial(u32 cr3)
+void IA32_Page_Table::init_captured(u32 cr3)
 {
-    klib::shared_ptr<IA32_Page_Table> new_table =
-        klib::unique_ptr<IA32_Page_Table>(new IA32_Page_Table());
-
-    if (!new_table)
-        return nullptr;
-
-    new_table->cr3 = cr3;
-    auto result    = insert_global_page_tables(new_table);
-    if (result)
-        return nullptr;
-
-    return new_table;
-}
-
-kresult_t IA32_Page_Table::insert_global_page_tables(klib::shared_ptr<IA32_Page_Table> table)
-{
-    Auto_Lock_Scope local_lock(page_table_index_lock);
-    auto ret = global_page_tables.insert_noexcept({table->id, table});
-    if (ret.first == global_page_tables.end())
-        return -ENOMEM;
-
-    return 0;
+    this->cr3 = cr3;
 }
 
 void IA32_Page_Table::tlb_flush_all() { setCR3(getCR3()); }
@@ -632,17 +609,18 @@ void IA32_Page_Table::free_user_pages()
         kernel::paging::Temp_Mapper_Obj<u32> pt_mapper(kernel::paging::request_temp_mapper());
 
         for (unsigned i = 0; i < pd_limit; ++i) {
-            // Not using atomics is fine here, since the page tables are not read/modified by anyone else at this point
-            auto pde = pd[i];
+            auto pde = __atomic_load_n(pd + i, __ATOMIC_RELAXED);
             if (!(pde & PAGE_PRESENT))
                 continue;
+            __atomic_store_n(&pd[i], 0, __ATOMIC_RELEASE);
 
             auto pt = pt_mapper.map(pde & ~0xfff);
             for (unsigned i = 0; i < 1024; ++i) {
-                u32 pte = pt[i];
+                u32 pte = __atomic_load_n(pt + i, __ATOMIC_RELAXED);
                 if (!(pte & PAGE_PRESENT))
                     continue;
 
+                __atomic_store_n(&pt[i], 0, __ATOMIC_RELEASE);
                 free_32bit_page(pte);
             }
             pmm::free_memory_for_kernel(pde & _32BIT_ADDR_MASK, 1);
@@ -670,67 +648,56 @@ void IA32_Page_Table::free_user_pages()
                 pae_entry_t pde = pae_load(pd, j);
                 if (!(pde & PAGE_PRESENT))
                     continue;
+                pae_clear(pd, j);
 
                 u32 *pt = pt_mapper.map(pde & PAE_ADDR_MASK);
                 for (unsigned k = 0; k < 512; ++k) {
                     pae_entry_t pte = pae_load(pt, k);
                     if (!(pte & PAGE_PRESENT))
                         continue;
+                    pae_clear(pt, k);
 
                     free_32bit_page(pte);
                 }
                 pmm::free_memory_for_kernel(pde & PAE_ADDR_MASK, 1);
             }
-            pmm::free_memory_for_kernel(pdpt_entry & PAE_ADDR_MASK, 1);
         }
     }
 }
 
 IA32_Page_Table::~IA32_Page_Table()
 {
-    takeout_global_page_tables();
-
     if (cr3 != -1U) {
         free_user_pages();
         if (!use_pae) {
             pmm::free_memory_for_kernel(cr3, 1);
         } else {
+            {
+                auto [cr3_phys, cr3_offset] = cr3_pae_page_offset(cr3);
+                kernel::paging::Temp_Mapper_Obj<u32> mapper(kernel::paging::request_temp_mapper());
+                u32 *pdpt = mapper.map(cr3_phys) + cr3_offset;
+                for (unsigned i = 0; i < 3; ++i) {
+                    pae_entry_t pdpt_entry = pae_load(pdpt, i);
+                    if (!(pdpt_entry & PAGE_PRESENT))
+                        continue;
+
+                    pmm::free_memory_for_kernel(pdpt_entry & PAE_ADDR_MASK, 1);
+                }
+            }
+
             free_pae_cr3(cr3);
         }
     }
 }
 
-void IA32_Page_Table::takeout_global_page_tables()
-{
-    Auto_Lock_Scope local_lock(page_table_index_lock);
-    global_page_tables.erase(this->id);
-}
-
-klib::shared_ptr<IA32_Page_Table> IA32_Page_Table::get_page_table(u64 id)
-{
-    Auto_Lock_Scope scope_lock(page_table_index_lock);
-    auto it = global_page_tables.find(id);
-    if (it == global_page_tables.end())
-        return nullptr;
-    return it->second.lock();
-}
-
 void *IA32_Page_Table::user_addr_max() const { return (void *)0xC0000000; }
 
-klib::shared_ptr<IA32_Page_Table> IA32_Page_Table::create_empty(unsigned)
+kresult_t IA32_Page_Table::init()
 {
-    klib::shared_ptr<IA32_Page_Table> new_table =
-        klib::unique_ptr<IA32_Page_Table>(new IA32_Page_Table());
-
-    if (!new_table)
-        return nullptr;
-
     if (!use_pae) {
         auto cr3 = pmm::get_memory_for_kernel(1);
         if (pmm::alloc_failure(cr3))
-            return nullptr;
-        auto guard =
-            pmos::utility::make_scope_guard([&]() { pmm::free_memory_for_kernel(cr3, 1); });
+            return -ENOMEM;
 
         kernel::paging::Temp_Mapper_Obj<u32> new_page_m(kernel::paging::request_temp_mapper());
         kernel::paging::Temp_Mapper_Obj<u32> current_page_m(kernel::paging::request_temp_mapper());
@@ -746,24 +713,18 @@ klib::shared_ptr<IA32_Page_Table> IA32_Page_Table::create_empty(unsigned)
         for (size_t i = 768; i < 1024; ++i)
             new_page[i] = current_page[i];
 
-        new_table->cr3 = cr3;
-
-        auto r = insert_global_page_tables(new_table);
-        if (r)
-            return nullptr;
-
-        guard.dismiss();
-
-        return new_table;
+        this->cr3 = cr3;
+        return 0;
     } else {
         u32 cr3 = new_pae_cr3();
         if (cr3 == -1U)
-            return nullptr;
+            return -ENOMEM;
+
+        auto guard = pmos::utility::make_scope_guard([&]() { free_pae_cr3(cr3); });
 
         auto [idle_cr3_phys, idle_cr3_offset] = cr3_pae_page_offset(kernel::x86::paging::idle_cr3);
         auto [cr3_phys, cr3_offset]           = cr3_pae_page_offset(cr3);
 
-        auto guard = pmos::utility::make_scope_guard([&]() { free_pae_cr3(cr3); });
         kernel::paging::Temp_Mapper_Obj<u32> new_page_m(
             kernel::paging::request_temp_mapper());
         kernel::paging::Temp_Mapper_Obj<u32> current_page_m(
@@ -780,7 +741,7 @@ klib::shared_ptr<IA32_Page_Table> IA32_Page_Table::create_empty(unsigned)
         pae_entry_t e = pae_load(current_page, 3);
         pae_store_new(new_page, 3, e);
 
-        new_table->cr3 = cr3;
+        this->cr3 = cr3;
 
         pmm::phys_page_t pdpts[3] = {(pmm::phys_page_t)-1, (pmm::phys_page_t)-1,
                                      (pmm::phys_page_t)-1};
@@ -797,23 +758,18 @@ klib::shared_ptr<IA32_Page_Table> IA32_Page_Table::create_empty(unsigned)
         for (auto &page: pdpts) {
             page = pmm::get_memory_for_kernel(1);
             if (pmm::alloc_failure(page))
-                return nullptr;
+                return -ENOMEM;
             clear_page(page);
         }
 
         for (size_t i = 0; i < 3; ++i)
             pae_store_new(new_page, i, pdpts[i] | PAGE_PRESENT);
 
-        auto r = insert_global_page_tables(new_table);
-        if (r)
-            return nullptr;
-
         guard.dismiss();
         pages_guard.dismiss();
 
-        return new_table;
+        return 0;
     }
-    return nullptr;
 }
 
 // This function is broken
@@ -868,62 +824,6 @@ ReturnStr<u32> create_empty_cr3(bool) // Also, this will always be below 4GB on 
 
         return Success((u32)cr3);
     }
-}
-
-klib::shared_ptr<IA32_Page_Table> IA32_Page_Table::create_clone()
-{
-    klib::shared_ptr<IA32_Page_Table> new_table = create_empty();
-    if (!new_table)
-        return nullptr;
-
-    Auto_Lock_Scope_Double scope_guard(this->lock, new_table->lock);
-
-    if (!new_table->paging_regions.empty())
-        // Somebody has messed with the page table while it was being created
-        // I don't know if it's the best solution to not block the tables
-        // immediately but I believe it's better to block them for shorter time
-        // and abort the operation when someone tries to mess with the paging,
-        // which would either be very poor coding or a bug anyways
-        return nullptr; // "page table is already cloned"
-
-    // This gets called on error
-    auto guard = pmos::utility::make_scope_guard([&]() {
-        // Remove all the regions. It might not be necessary, since
-        // it should be handled by the destructor but in case somebody from
-        // userspace specultively does weird stuff with the
-        // not-yet-fully-constructed page table, it's better to give them an
-        // empty table
-
-        auto tlb_ctx = kernel::paging::TLBShootdownContext::create_userspace(*new_table);
-
-        auto it = new_table->paging_regions.begin();
-        while (it != new_table->paging_regions.end()) {
-            auto region_start = it->start_addr;
-            auto region_size  = it->size;
-
-            it->prepare_deletion();
-            new_table->paging_regions.erase(it);
-
-            new_table->invalidate_range(tlb_ctx, region_start, region_size, true);
-
-            it = new_table->paging_regions.begin();
-        }
-    });
-
-    {
-        auto tlb_ctx = kernel::paging::TLBShootdownContext::create_userspace(*this);
-        invalidate_range(tlb_ctx, nullptr, (size_t)user_addr_max(), false);
-    }
-
-    for (auto &reg: this->paging_regions) {
-        auto result = reg.clone_to(new_table, reg.start_addr, reg.access_type);
-        if (result)
-            return nullptr;
-    }
-
-    guard.dismiss();
-
-    return new_table;
 }
 
 static u32 pae_free_list = -1U;
@@ -1141,13 +1041,17 @@ u32 memory_type_to_bits(kernel::paging::Memory_Type type)
 
 void IA32_Page_Table::arch_specific_shutdown_stuff(u16 flags)
 {
+    auto pt = static_cast<kernel::paging::Page_Table *>(this);
+
     if (flags & 0x01)
-        x86::cpus::apply_io_bitmap(bitmap_pages_phys, id, true);
+        x86::cpus::apply_io_bitmap(bitmap_pages_phys, pt->id, true);
 }
 
 kresult_t IA32_Page_Table::get_io_permissions()
 {
-    Auto_Lock_Scope l(lock);
+    auto pt = static_cast<kernel::paging::Page_Table *>(this);
+
+    Auto_Lock_Scope l(pt->lock);
     if (bitmap_pages_phys != (phys_addr_t)-1)
         return 0;
 
@@ -1160,7 +1064,7 @@ kresult_t IA32_Page_Table::get_io_permissions()
 
     bitmap_pages_phys = p;
 
-    auto tlb_ctx = ::kernel::paging::TLBShootdownContext::create_userspace(*this);
+    auto tlb_ctx = ::kernel::paging::TLBShootdownContext::create_userspace(*pt);
     tlb_ctx.get_arch_flags() |= 0x01;
 
     return 0;

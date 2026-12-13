@@ -48,6 +48,8 @@ using namespace kernel::paging;
 
 Page_Table::~Page_Table()
 {
+    remove_global_page_tables();
+
     for (auto &i: paging_regions)
         i.prepare_deletion();
 
@@ -767,7 +769,17 @@ void TLBShootdownContext::invalidate_all()
 
 pmos::containers::vector<MemoryRegion> kernel::paging::memory_map;
 
-bool Page_Table::is_mapped(void *ptr) const { return get_page_mapping(ptr).is_allocated; }
+bool Page_Table::is_mapped(void *ptr) const
+{
+    auto dispatch = [&](const auto &arch) {
+        if constexpr (requires { arch.is_mapped(ptr); }) {
+            return arch.is_mapped(ptr);
+        } else {
+            return arch.get_page_mapping(ptr).is_allocated;
+        }
+    };
+    return dispatch(static_cast<const Arch_Page_Table &>(*this));
+}
 
 void kernel::paging::unmap_kernel_pages(TLBShootdownContext &ctx, void *virt_addr, size_t size_bytes, bool free)
 {
@@ -812,5 +824,102 @@ void Page_Table::atomic_push_blocked_task(proc::TaskDescriptor *task, const void
 
 void Page_Table::invalidate(TLBShootdownContext &ctx, void *virt_addr, bool free)
 {
-    return invalidate_range(ctx, virt_addr, PAGE_SIZE, free);
+    auto dispatch = [&](auto &arch) {
+        if constexpr (requires { arch.invalidate(ctx, virt_addr, free); }) {
+            arch.invalidate(ctx, virt_addr, free);
+        } else {
+            arch.invalidate_range(ctx, virt_addr, PAGE_SIZE, free);
+        }
+    };
+    dispatch(static_cast<Arch_Page_Table &>(*this));
+}
+
+klib::shared_ptr<Page_Table> Page_Table::create_empty(int flags)
+{
+    klib::shared_ptr<Page_Table> new_table =
+        klib::unique_ptr<Page_Table>(new Page_Table());
+    if (not new_table)
+        return nullptr;
+
+    new_table->flags = flags;
+
+    if (new_table->init() != 0)
+        return nullptr;
+
+    auto r = insert_global_page_tables(new_table);
+    if (r)
+        return nullptr;
+
+    return new_table;
+}
+
+klib::shared_ptr<Page_Table> Page_Table::create_clone()
+{
+    klib::shared_ptr<Page_Table> new_table =
+        klib::unique_ptr<Page_Table>(new Page_Table());
+    if (not new_table)
+        return nullptr;
+
+    new_table->flags = flags;
+
+    if (new_table->init() != 0)
+        return nullptr;
+
+    Auto_Lock_Scope_Double scope_guard(this->lock, new_table->lock);
+    
+    free_user_pages();
+    {
+        auto ctx = TLBShootdownContext::create_userspace(*this);
+        ctx.invalidate_all();
+    }
+
+    for (auto &reg: this->paging_regions) {
+        auto result = reg.clone_to(new_table, reg.start_addr, reg.access_type);
+        if (result)
+            return nullptr;
+    }
+
+    auto r = insert_global_page_tables(new_table);
+    if (r)
+        return nullptr;
+
+    return new_table;
+}
+
+using page_table_map = pmos::containers::map<u64, klib::weak_ptr<Page_Table>>;
+static page_table_map global_page_tables;
+static Spinlock page_table_index_lock;
+
+kresult_t Page_Table::insert_global_page_tables(klib::shared_ptr<Page_Table> table)
+{
+    Auto_Lock_Scope local_lock(page_table_index_lock);
+    auto ret = global_page_tables.insert_noexcept({table->id, table});
+    if (ret.first == global_page_tables.end())
+        return -ENOMEM;
+
+    return 0;
+}
+
+void Page_Table::remove_global_page_tables()
+{
+    Auto_Lock_Scope local_lock(page_table_index_lock);
+    global_page_tables.erase(id);
+}
+
+klib::shared_ptr<Page_Table> Page_Table::get_page_table(u64 id)
+{
+    Auto_Lock_Scope local_lock(page_table_index_lock);
+    auto it = global_page_tables.find(id);
+    if (it == global_page_tables.end())
+        return nullptr;
+    return it->second.lock();
+}
+
+bool Page_Table::is_32bit() const
+{
+    if constexpr (std::is_base_of_v<Is32BitOnlyArch, Page_Table>) {
+        return true;
+    }
+
+    return (flags & FLAG_32BIT) != 0;
 }

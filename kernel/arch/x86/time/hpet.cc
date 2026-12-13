@@ -243,16 +243,16 @@ void init_hpet()
         vmm::kernel_space_allocator.virtmem_free(mapping, size_pages);
     });
 
-    static const paging::Page_Table_Arguments arg = {
+    static const kernel::paging::Page_Table_Arguments arg = {
         .readable = true,
         .writeable = true,
         .user_access = false,
         .global = false,
         .execution_disabled = true,
         .extra = PAGE_SPECIAL,
-        .cache_policy = paging::Memory_Type::IONoCache,
+        .cache_policy = kernel::paging::Memory_Type::IONoCache,
     };
-    auto result = paging::map_kernel_pages(addr_start, mapping, addr_end - addr_start, arg);
+    auto result = kernel::paging::map_kernel_pages(addr_start, mapping, addr_end - addr_start, arg);
     if (result) {
         log::serial_logger.printf("Failed to map HPET!\n");
         return;

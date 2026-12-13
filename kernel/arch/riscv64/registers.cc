@@ -105,3 +105,8 @@ unsigned syscalls::call_flags(TaskDescriptor *task)
 {
     return task->regs.a0;
 }
+
+kresult_t TaskDescriptor::set_32bit()
+{
+    return -ENOSYS;
+}

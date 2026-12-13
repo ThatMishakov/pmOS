@@ -191,7 +191,7 @@ namespace proc
         static void cancel_noop(TaskDescriptor *task, i64 error_code);
 
         // Paging
-        klib::shared_ptr<paging::Arch_Page_Table> page_table;
+        klib::shared_ptr<paging::Page_Table> page_table;
         void *page_blocked_by = nullptr;
 
         // Task groups. Using sched_lock...
@@ -241,12 +241,12 @@ namespace proc
         kresult_t create_new_page_table(int flags = 0);
 
         // Registers a page table within a process, if it doesn't have any
-        [[nodiscard]] kresult_t register_page_table(klib::shared_ptr<paging::Arch_Page_Table>);
+        [[nodiscard]] kresult_t register_page_table(klib::shared_ptr<paging::Page_Table>);
         [[nodiscard]] kresult_t
-            atomic_register_page_table(klib::shared_ptr<paging::Arch_Page_Table>);
+            atomic_register_page_table(klib::shared_ptr<paging::Page_Table>);
 
         // Inits stack
-        ReturnStr<std::tuple<size_t, load_tag_stack_descriptor>> init_stack(klib::shared_ptr<paging::Arch_Page_Table> optional_existing_table = {});
+        ReturnStr<std::tuple<size_t, load_tag_stack_descriptor>> init_stack(klib::shared_ptr<paging::Page_Table> optional_existing_table = {});
 
         // // Blocks the process by a page (for example in case of a pagefault)
         void atomic_block_by_page(void *page);
@@ -355,7 +355,7 @@ namespace proc
         /// sched_lock. Returns the program header if loaded successfully, empty optional if the
         /// memory object data is not immediately available, or an error.
         ReturnStr<std::optional<
-            std::tuple<ulong, load_tag_elf_phdr, klib::shared_ptr<paging::Arch_Page_Table>>>>
+            std::tuple<ulong, load_tag_elf_phdr, klib::shared_ptr<paging::Page_Table>>>>
             load_elf_into_memory(klib::shared_ptr<paging::Mem_Object> obj);
 
         /// Cleans up the task when detected that it is dead ("tombstoning")

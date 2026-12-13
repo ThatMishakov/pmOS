@@ -756,7 +756,7 @@ void init_task1(multiboot_info* info)
 
 namespace kernel::paging
 {
-extern klib::shared_ptr<Arch_Page_Table> idle_page_table;
+extern klib::shared_ptr<Page_Table> idle_page_table;
 }
 
 void init();
@@ -818,7 +818,7 @@ extern "C" void multiboot_main(multiboot_info* info) {
 
     init_acpi(temp_info);
 
-    idle_page_table = Arch_Page_Table::create_empty();
+    idle_page_table = Page_Table::create_empty();
     if (!idle_page_table)
         panic("Could not create idle page table");
 

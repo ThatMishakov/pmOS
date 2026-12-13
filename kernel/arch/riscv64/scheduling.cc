@@ -57,7 +57,7 @@ using namespace kernel::riscv64::paging;
 
 namespace kernel::paging
 {
-extern klib::shared_ptr<kernel::paging::Arch_Page_Table> idle_page_table;
+extern klib::shared_ptr<kernel::paging::Page_Table> idle_page_table;
 }
 
 // Direct mode

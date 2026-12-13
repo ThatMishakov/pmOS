@@ -1322,7 +1322,7 @@ void syscall_create_normal_region(TaskDescriptor *current)
 
     klib::shared_ptr<Page_Table> page_table = page_table_id == 0
                                              ? current->page_table
-                                             : Arch_Page_Table::get_page_table(page_table_id);
+                                             : Page_Table::get_page_table(page_table_id);
                                              
     if (!page_table) {
         syscall_error(current) = -ENOENT;
@@ -1566,7 +1566,7 @@ void syscall_transfer_region(TaskDescriptor *current)
     if (!r.val)
         panic("Blocking not implemented");
 
-    auto pt = Arch_Page_Table::get_page_table(to_page_table);
+    auto pt = Page_Table::get_page_table(to_page_table);
     if (!pt) {
         syscall_error(current) = -ENOENT;
         return;
@@ -1604,7 +1604,7 @@ void syscall_assign_page_table(TaskDescriptor *current)
 #ifdef __x86_64__
         unsigned architecture = flags >> 16;
         if (architecture == EM_386 || (!architecture && current->is_32bit())) {
-            table_flags |= Page_Table::FLAG_32BIT;
+            table_flags |= paging::FLAG_32BIT;
         } else if (architecture && architecture != EM_X86_64) {
             syscall_error(current) = -ENOTSUP;
             return;
@@ -1620,11 +1620,11 @@ void syscall_assign_page_table(TaskDescriptor *current)
     }
     case 2: // PAGE_TABLE_ASSIGN
     {
-        klib::shared_ptr<Arch_Page_Table> t;
+        klib::shared_ptr<Page_Table> t;
         if (page_table == 0 or page_table == current->page_table->id)
             t = current->page_table;
         else
-            t = Arch_Page_Table::get_page_table(page_table);
+            t = Page_Table::get_page_table(page_table);
 
         if (!t) {
             syscall_error(current) = -ENOENT;
@@ -1632,7 +1632,7 @@ void syscall_assign_page_table(TaskDescriptor *current)
         }
 
         auto result =
-            dest->atomic_register_page_table(klib::forward<klib::shared_ptr<Arch_Page_Table>>(t));
+            dest->atomic_register_page_table(klib::forward<klib::shared_ptr<Page_Table>>(t));
         if (result) {
             syscall_error(current) = result;
             return;
@@ -1643,9 +1643,9 @@ void syscall_assign_page_table(TaskDescriptor *current)
     }
     case 3: // PAGE_TABLE_CLONE
     {
-        klib::shared_ptr<Arch_Page_Table> t = current->page_table->create_clone();
+        klib::shared_ptr<Page_Table> t = current->page_table->create_clone();
         auto result =
-            dest->atomic_register_page_table(klib::forward<klib::shared_ptr<Arch_Page_Table>>(t));
+            dest->atomic_register_page_table(klib::forward<klib::shared_ptr<Page_Table>>(t));
         if (result) {
             syscall_error(current) = result;
         } else {
@@ -1746,7 +1746,7 @@ void syscall_map_mem_object(TaskDescriptor *current_task)
 
     klib::shared_ptr<Page_Table> table = page_table_id == 0
                                              ? current_task->page_table
-                                             : Arch_Page_Table::get_page_table(page_table_id);
+                                             : Page_Table::get_page_table(page_table_id);
 
     if (!table) {
         syscall_error(current_task) = -ENOENT;
@@ -1838,7 +1838,7 @@ void syscall_unmap_range(TaskDescriptor *current_task)
 
     klib::shared_ptr<Page_Table> page_table = page_table_id == 0
                                              ? current_task->page_table
-                                             : Arch_Page_Table::get_page_table(page_table_id);
+                                             : Page_Table::get_page_table(page_table_id);
                                              
     if (!page_table) {
         syscall_error(current_task) = -ENOENT;
