@@ -129,7 +129,7 @@ qemu-x86 qemu-x86-compat:
 	qemu-system-x86_64 \
 		-drive file=$(x86_64-HYPER-IMG),if=none,id=hdd0\
 		-smbios type=0,uefi=on -bios ovmf-x86/OVMF.fd\
-    	-device ide-hd,drive=hdd0 \
+    	-device virtio-blk-pci,drive=hdd0,disable-legacy=on \
 		-M q35\
 		-m 512M\
 	       	-smp 1\

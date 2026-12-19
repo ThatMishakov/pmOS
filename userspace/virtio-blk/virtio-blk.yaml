@@ -1,0 +1,9 @@
+services:
+- name: virtio-blk
+  path: /virtio-blk.elf
+  description: Virtio block device driver
+  run_type: FOR_EACH_MATCH
+  match:
+    pci:
+      vendor_id: 0x1af4
+      device_id: 0x1042

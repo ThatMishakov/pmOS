@@ -167,6 +167,8 @@ const char *MATCH_CLASS = "class";
 const char *FILTER_PCI_CLASS    = "class";
 const char *FILTER_PCI_SUBCLASS = "subclass";
 const char *FILTER_PCI_PROG_IF  = "interface";
+const char *FILTER_PCI_VENDOR_ID = "vendor_id";
+const char *FILTER_PCI_DEVICE_ID = "device_id";
 
 static bool parse_pci(yaml_parser_t *state, struct Service *service)
 {
@@ -225,6 +227,10 @@ static bool parse_pci(yaml_parser_t *state, struct Service *service)
             filter_entry = &f.pci_filter.subclass;
         else if (!strcmp(value, FILTER_PCI_PROG_IF))
             filter_entry = &f.pci_filter.prog_if;
+        else if (!strcmp(value, FILTER_PCI_VENDOR_ID))
+            filter_entry = &f.pci_filter.vendor_id;
+        else if (!strcmp(value, FILTER_PCI_DEVICE_ID))
+            filter_entry = &f.pci_filter.device_id;
         else {
             print_str("Warning: Unrecognized PCI filter parameter: ");
             print_str(value);

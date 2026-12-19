@@ -132,6 +132,7 @@ void check_function(struct PCIHostBridge *g, uint8_t bus, uint8_t device, uint8_
         uint16_t old_cap = cap;
         uint8_t id = r & 0xff;
         cap        = (r >> 8) & 0xfc;
+        printf("  Capability %i: ID %02X\n", i, id, cap);
         switch (id) {
         case 0x1:
             // printf("PCI Power Management Interface\n");
@@ -173,6 +174,11 @@ void check_function(struct PCIHostBridge *g, uint8_t bus, uint8_t device, uint8_
             // printf("Unknown (%02X)\n", id);
             break;
         }
+
+        d->capabilities[d->capabilities_count++] = (struct PCICapability) {
+            .id     = id,
+            .offset = cap,
+        };
 
         if (old_cap == cap) {
             fprintf(stderr, "Warning: Capability pointer did not advance, stopping capability parsing\n");
@@ -1231,6 +1237,36 @@ end:
         *reply_right = 0;
 }
 
+static void handle_get_pci_capability(Message_Descriptor *desc, void *msg_buff, struct PCIDevice *device, pmos_right_t *reply_right)
+{
+    IPC_PCI_Get_Capability_Reply reply = {
+        .type   = IPC_PCI_Get_Capability_Reply_NUM,
+        .flags  = 0,
+        .result = -ENOENT,
+        .offset = 0,
+    };
+
+    if (desc->size < sizeof(IPC_PCI_Get_Capability)) {
+        reply.result = -EINVAL;
+        goto end;
+    }
+
+    auto msg = (IPC_PCI_Get_Capability *)msg_buff;
+    auto idx = msg->index;
+    for (unsigned i = 0; i < device->capabilities_count; ++i) {
+        if (device->capabilities[i].id == msg->cap_id && idx-- == 0) {
+            reply.offset = device->capabilities[i].offset;
+            reply.result = 0;
+            goto end;
+        }
+    }
+
+end:
+    auto result = send_message_right(*reply_right, 0, &reply, sizeof(reply), NULL, SEND_MESSAGE_DELETE_RIGHT);
+    if (!result.result)
+        *reply_right = 0;
+}
+
 static int pci_callback(Message_Descriptor *desc, void *msg_buff, pmos_right_t *reply_right,
                      pmos_right_t *other_rights, void *ctx, struct pmos_msgloop_data *)
 {
@@ -1264,6 +1300,9 @@ static int pci_callback(Message_Descriptor *desc, void *msg_buff, pmos_right_t *
         break;
     case IPC_Request_Resource_NUM:
         handle_get_resource(desc, msg_buff, device, reply_right);
+        break;
+    case IPC_PCI_Get_Capability_NUM:
+        handle_get_pci_capability(desc, msg_buff, device, reply_right);
         break;
     default:
         printf("devicesd: Unknown message type for PCI device: %" PRIu32 "\n", msg->type);

@@ -130,6 +130,30 @@ void *construct_pci_filter(struct PCIFilter f)
             goto error;
         }
     }
+    if (f.vendor_id) {
+        e = pmos_bus_filter_equals_create("pci_vendor_id", f.vendor_id);
+        if (!e) {
+            print_str("Failed to create PCI device filter\n");
+            goto error;
+        }
+        if (pmos_bus_filter_conjunction_add(c, e) != 0) {
+            print_str("Failed to add value to the conjunction\n");
+            pmos_bus_filter_free(e);
+            goto error;
+        }
+    }
+    if (f.device_id) {
+        e = pmos_bus_filter_equals_create("pci_device_id", f.device_id);
+        if (!e) {
+            print_str("Failed to create PCI device filter\n");
+            goto error;
+        }
+        if (pmos_bus_filter_conjunction_add(c, e) != 0) {
+            print_str("Failed to add value to the conjunction\n");
+            pmos_bus_filter_free(e);
+            goto error;
+        }
+    }
 
 return c;
 

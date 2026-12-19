@@ -33,6 +33,8 @@ struct PCIFilter {
     char *class;
     char *subclass;
     char *prog_if;
+    char *vendor_id;
+    char *device_id;
 };
 
 struct ClassFilter {
