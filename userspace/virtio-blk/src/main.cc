@@ -101,6 +101,8 @@ size_t size_max = 0;
 size_t seg_max = 0;
 uint32_t blk_size = 512;
 
+Virtqueue *data_queue = nullptr;
+
 pmos::async::detached_task init_device()
 {
     virtio_controller = std::make_unique<pmos::DeviceHandler>(dispatcher, device_right);
@@ -163,6 +165,19 @@ pmos::async::detached_task init_device()
     }
 
     std::cout << "virtio-blk: FEATURES_OK!" << std::endl;
+
+    data_queue = Virtqueue::create();
+    if (!data_queue) {
+        std::cout << "virtio-blk: Failed to create data virtqueue!" << std::endl;
+        exit(1);
+    }
+
+    if (!finish_init()) {
+        std::cout << "virtio-blk: Failed to finish initialization!" << std::endl;
+        exit(1);
+    }
+
+    std::cout << "virtio-blk: Initialization complete!" << std::endl;
 }
 
 int main(int argc, char **argv)

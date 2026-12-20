@@ -5,6 +5,7 @@
 #include <pmos/memory.h>
 #include <sys/mman.h>
 #include <pmos/endian.hh>
+#include <pmos/utility/scope_guard.hh>
 
 using namespace pmos;
 
@@ -44,6 +45,12 @@ struct virtio_pci_common_cfg {
 };
 
 namespace {
+
+std::pair<uint32_t, uint32_t> split_le(uint64_t value)
+{
+    return {convert_le(static_cast<uint32_t>(value & 0xffffffff)),
+            convert_le(static_cast<uint32_t>(value >> 32))};
+}
 
 pmos::DeviceHandler *virtio_controller = nullptr;
 pmos::PortDispatcher *dispatcher = nullptr;
@@ -109,11 +116,17 @@ pmos::async::task<std::unique_ptr<Accessor>> get_pci_capability(uint8_t bar, uns
         uint8_t read8(unsigned offset) override {
             return mmio_readb(reinterpret_cast<uint8_t *>(virt_addr) + offset);
         }
+        uint16_t read16(unsigned offset) override {
+            return mmio_readh(reinterpret_cast<uint16_t *>(virt_addr) + offset/2);
+        }
         uint32_t read32(unsigned offset) override {
             return mmio_readl(reinterpret_cast<uint32_t *>(virt_addr) + offset/4);
         }
         void write8(unsigned offset, uint8_t value) override {
             mmio_writeb(reinterpret_cast<uint8_t *>(virt_addr) + offset, value);
+        }
+        void write16(unsigned offset, uint16_t value) override {
+            mmio_writeh(reinterpret_cast<uint16_t *>(virt_addr) + offset/2, value);
         }
         void write32(unsigned offset, uint32_t value) override {
             mmio_writel(reinterpret_cast<uint32_t *>(virt_addr) + offset/4, value);
@@ -217,6 +230,73 @@ uint8_t pci_config_generation()
     return virtio_common->read8(0x15);
 }
 
+uint16_t pci_num_virtqueues()
+{
+    return convert_le(virtio_common->read16(0x12));
+}
+void pci_queue_select(uint16_t index)
+{
+    virtio_common->write16(0x16, convert_le(index));
+}
+uint16_t pci_queue_size()
+{
+    return convert_le(virtio_common->read16(0x18));
+}
+void pci_queue_set_desc(uint64_t addr)
+{
+    auto [low, high] = split_le(addr);
+    virtio_common->write32(0x20, low);
+    virtio_common->write32(0x24, high);
+}
+void pci_queue_set_driver(uint64_t addr)
+{
+    auto [low, high] = split_le(addr);
+    virtio_common->write32(0x28, low);
+    virtio_common->write32(0x2c, high);
+}
+void pci_queue_set_device(uint64_t addr)
+{
+    auto [low, high] = split_le(addr);
+    virtio_common->write32(0x30, low);
+    virtio_common->write32(0x34, high);
+}
+uint16_t pci_queue_notify_offset()
+{
+    return convert_le(virtio_common->read16(0x1c));
+}
+
+uint16_t num_virtqueues()
+{
+    return pci_num_virtqueues();
+}
+void queue_select(uint16_t index)
+{
+    pci_queue_select(index);
+}
+uint16_t queue_size()
+{
+    return pci_queue_size();
+}
+void queue_set_desc(uint64_t addr)
+{
+    pci_queue_set_desc(addr);
+}
+void queue_set_driver(uint64_t addr)
+{
+    pci_queue_set_driver(addr);
+}
+void queue_set_device(uint64_t addr)
+{
+    pci_queue_set_device(addr);
+}
+uint16_t queue_notify_offset()
+{
+    return pci_queue_notify_offset();
+}
+
+uint16_t num_queues = 0;
+size_t created_queues = 0;
+
 } // namespace
 
 using namespace pmos;
@@ -263,7 +343,9 @@ uint8_t pmos::config_generation()
 
 bool pmos::negotiate_features()
 {
-    uint32_t features = pci_get_features(1);
+    num_queues = num_virtqueues();
+
+    uint32_t features = device_features(1);
     if (!(features & VIRTIO_F_VERSION_1)) {
         std::cout << "virtio: Device does not support virtio 1.0!" << std::endl;
         return false;
@@ -285,6 +367,114 @@ bool pmos::negotiate_features()
         std::cout << "virtio: Device rejected the features" << std::endl;
         return false;
     }
+
+    return true;
+}
+
+Virtqueue *Virtqueue::create(uint16_t size)
+{
+    if (created_queues >= num_queues) {
+        std::cout << "virtio: Exceeded the number of virtqueues supported by the device!" << std::endl;
+        return nullptr;
+    }
+    uint16_t idx = created_queues++;
+
+    auto queue = std::unique_ptr<Virtqueue>(new Virtqueue());
+    if (!queue)
+        return nullptr;
+
+    // Init one virtqueue
+    queue_select(idx);
+    const uint16_t queue_size = pci_queue_size();
+    if (queue_size < 1) {
+        std::cout << "virtio: Virtqueue " << idx << " has size 0!" << std::endl;
+        return nullptr;
+    }
+
+    const auto page_size = getpagesize();
+
+    const uint16_t wanted_size = std::min<uint16_t>(queue_size, size);
+    queue->size = wanted_size;
+
+    const size_t queue_size_bytes = wanted_size * sizeof(virtq_desc);
+    const size_t size_aligned = (queue_size_bytes + page_size - 1) & ~(page_size - 1);
+
+    void *desc_virt = nullptr;
+    auto region = create_normal_region(0, nullptr, size_aligned, PROT_READ | PROT_WRITE | CREATE_FLAG_DMA);
+    if ((long)region.result < 0) {
+        std::cout << "virtio: Failed to allocate memory for virtqueue " << idx << std::endl;
+        return nullptr;
+    }
+    desc_virt = region.virt_addr;
+    pmos::utility::scope_guard cleanup_region([=]() {
+        munmap(region.virt_addr, size_aligned);
+    });
+
+    size_t available_ring_size_bytes = (wanted_size * 2) + 6;
+    size_t available_ring_size_aligned = (available_ring_size_bytes + page_size - 1) & ~(page_size - 1);
+    void *avail_virt = nullptr;
+    region = create_normal_region(0, nullptr, available_ring_size_aligned, PROT_READ | PROT_WRITE | CREATE_FLAG_DMA);
+    if ((long)region.result < 0) {
+        std::cout << "virtio: Failed to allocate memory for virtqueue " << idx << " available ring" << std::endl;
+        return nullptr;
+    }
+    avail_virt = region.virt_addr;
+    pmos::utility::scope_guard cleanup_avail_region([=]() {
+        munmap(region.virt_addr, available_ring_size_aligned);
+    });
+
+    size_t used_ring_size_bytes = (wanted_size * 8) + 6;
+    size_t used_ring_size_aligned = (used_ring_size_bytes + page_size - 1) & ~(page_size - 1);
+    void *used_virt = nullptr;
+    region = create_normal_region(0, nullptr, used_ring_size_aligned, PROT_READ | PROT_WRITE | CREATE_FLAG_DMA);
+    if ((long)region.result < 0) {
+        std::cout << "virtio: Failed to allocate memory for virtqueue " << idx << " used ring" << std::endl;
+        return nullptr;
+    }
+    used_virt = region.virt_addr;
+    pmos::utility::scope_guard cleanup_used_region([=]() {
+        munmap(region.virt_addr, used_ring_size_aligned);
+    });
+
+    auto desc_phys = get_page_phys_address(0, desc_virt, 0);
+    assert((long)desc_phys.result >= SUCCESS);
+    auto avail_phys = get_page_phys_address(0, avail_virt, 0);
+    assert((long)avail_phys.result >= SUCCESS);
+    auto used_phys = get_page_phys_address(0, used_virt, 0);
+    assert((long)used_phys.result >= SUCCESS);
+
+    queue_set_desc(desc_phys.phys_addr);
+    queue_set_driver(avail_phys.phys_addr);
+    queue_set_device(used_phys.phys_addr);
+
+    queue->descr_table = desc_virt;
+    queue->available_ring = avail_virt;
+    queue->used_ring = used_virt;
+
+    queue->notify_offset = queue_notify_offset();
+
+    cleanup_region.dismiss();
+    cleanup_avail_region.dismiss();
+    cleanup_used_region.dismiss();
+
+    return queue.release();
+}
+
+bool pmos::finish_init()
+{
+    auto status = virtio_common->read8(0x14);
+    if (status & DEVICE_NEEDS_RESET) {
+        std::cout << "virtio: DEVICE_NEEDS_RESET!" << std::endl;
+        return false;
+    }
+
+    virtio_common->write8(0x14, status | DRIVER_OK);
+    status = virtio_common->read8(0x14);
+    if (status & DEVICE_NEEDS_RESET) {
+        std::cout << "virtio: DEVICE_NEEDS_RESET!" << std::endl;
+        return false;
+    }
+    assert(status & DRIVER_OK);
 
     return true;
 }
