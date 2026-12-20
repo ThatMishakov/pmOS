@@ -6,4 +6,4 @@
 #include <pmos/ipc.h>
 
 struct AHCIPort;
-pmos::async::task<uint64_t> publish_disk(AHCIPort &port, uint64_t sector_count, size_t logical_sector_size, size_t physical_sector_size);
+pmos::async::detached_task publish_disk(AHCIPort &port, uint64_t sector_count, size_t logical_sector_size, size_t physical_sector_size);

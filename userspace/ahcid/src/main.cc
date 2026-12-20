@@ -1,7 +1,6 @@
 #include "ata.hh"
 #include "blockd.hh"
 #include "device.hh"
-#include "disk_handler.hh"
 #include <pmos/device_handler.hh>
 #include "port.hh"
 
