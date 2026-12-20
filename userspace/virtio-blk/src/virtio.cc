@@ -14,6 +14,13 @@ constexpr uint8_t VIRTIO_PCI_CAP_ISR_CFG    = 3;
 constexpr uint8_t VIRTIO_PCI_CAP_DEVICE_CFG = 4;
 constexpr uint8_t VIRTIO_PCI_CAP_PCI_CFG    = 5;
 
+constexpr uint8_t ACKNOWLEDGE = 1;
+constexpr uint8_t DRIVER      = 2;
+constexpr uint8_t DRIVER_OK   = 4;
+constexpr uint8_t FEATURES_OK = 8;
+constexpr uint8_t DEVICE_NEEDS_RESET = 64;
+constexpr uint8_t FAILED      = 128;
+
 struct virtio_pci_common_cfg {
     /* About the whole device. */
     le32 device_feature_select; /* read-write */
@@ -47,15 +54,6 @@ struct PCIBar {
 };
 
 std::array<std::optional<PCIBar>, 6> pci_bars = {};
-
-struct Accessor {
-    virtual uint8_t read8(unsigned offset_bytes) = 0;
-    virtual uint32_t read32(unsigned offset_bytes) = 0;
-
-    virtual void write8(unsigned offset_bytes, uint8_t value) = 0;
-    virtual void write32(unsigned offset_bytes, uint32_t value) = 0;
-    virtual ~Accessor() = default;
-};
 
 // TODO: Handle IO ports...
 pmos::async::task<std::unique_ptr<Accessor>> get_pci_capability(uint8_t bar, unsigned offset, size_t size)
@@ -137,6 +135,7 @@ pmos::async::task<std::unique_ptr<Accessor>> parse_capability(uint16_t offset)
 std::unique_ptr<Accessor> virtio_common;
 std::unique_ptr<Accessor> virtio_notify;
 std::unique_ptr<Accessor> virtio_isr;
+std::unique_ptr<Accessor> virtio_device_cfg;
 
 pmos::async::task<bool> init_pci()
 {
@@ -165,6 +164,9 @@ pmos::async::task<bool> init_pci()
             break;
         }
         case VIRTIO_PCI_CAP_DEVICE_CFG: {
+            if (virtio_device_cfg)
+                continue;
+            virtio_device_cfg = co_await parse_capability(cap);
             break;
         }
         case VIRTIO_PCI_CAP_PCI_CFG: {
@@ -184,12 +186,35 @@ pmos::async::task<bool> init_pci()
     virtio_common->write8(0x14, 0);
 
     // ACKNOWLEDGE
-    virtio_common->write8(0x14, 1);
+    virtio_common->write8(0x14, ACKNOWLEDGE);
 
     // DRIVER
-    virtio_common->write8(0x14, 1 | 2);
+    virtio_common->write8(0x14, ACKNOWLEDGE | DRIVER);
 
     co_return true;
+}
+
+uint32_t pci_get_features(uint32_t index)
+{
+    virtio_common->write32(0x00, convert_le(index));
+    return convert_le(virtio_common->read32(0x04));
+}
+
+void pci_set_driver_features(uint32_t index, uint32_t value)
+{
+    virtio_common->write32(0x08, convert_le(index));
+    virtio_common->write32(0x0c, convert_le(value));
+}
+
+uint32_t pci_driver_get_features(uint32_t index)
+{
+    virtio_common->write32(0x08, convert_le(index));
+    return convert_le(virtio_common->read32(0x0c));
+}
+
+uint8_t pci_config_generation()
+{
+    return virtio_common->read8(0x15);
 }
 
 } // namespace
@@ -198,8 +223,6 @@ using namespace pmos;
 
 pmos::async::task<bool> pmos::virtio_init(pmos::DeviceHandler *handler, pmos::PortDispatcher *dispatcher)
 {
-    bool result = true;
-
     virtio_controller = handler;
     ::dispatcher = dispatcher;
 
@@ -212,4 +235,56 @@ pmos::async::task<bool> pmos::virtio_init(pmos::DeviceHandler *handler, pmos::Po
         std::cout << "virtio: Unsupported device type!" << std::endl;
         co_return false;
     }
+}
+
+Accessor *pmos::device_cfg()
+{
+    return virtio_device_cfg.get();
+}
+
+constexpr uint32_t VIRTIO_F_VERSION_1 = 1 << 0;
+
+uint32_t pmos::device_features(uint32_t index)
+{
+    return pci_get_features(index);
+}
+uint32_t pmos::driver_get_features(uint32_t index)
+{
+    return pci_driver_get_features(index);
+}
+void pmos::driver_set_features(uint32_t index, uint32_t value)
+{
+    pci_set_driver_features(index, value);
+}
+uint8_t pmos::config_generation()
+{
+    return pci_config_generation();
+}
+
+bool pmos::negotiate_features()
+{
+    uint32_t features = pci_get_features(1);
+    if (!(features & VIRTIO_F_VERSION_1)) {
+        std::cout << "virtio: Device does not support virtio 1.0!" << std::endl;
+        return false;
+    }
+
+    auto driver_features = driver_get_features(1);
+    driver_features |= VIRTIO_F_VERSION_1;
+    pci_set_driver_features(1, driver_features);
+
+    auto status = virtio_common->read8(0x14);
+    if (status & DEVICE_NEEDS_RESET) {
+        std::cout << "virtio: DEVICE_NEEDS_RESET!" << std::endl;
+        return false;
+    }
+
+    virtio_common->write8(0x14, status | FEATURES_OK);
+    status = virtio_common->read8(0x14);
+    if (!(status & FEATURES_OK)) {
+        std::cout << "virtio: Device rejected the features" << std::endl;
+        return false;
+    }
+
+    return true;
 }
