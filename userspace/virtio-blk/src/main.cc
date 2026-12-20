@@ -4,6 +4,11 @@
 #include <pmos/async/coroutines.hh>
 #include <iostream>
 #include <pmos/endian.hh>
+#include <pmos/disk_handler.hh>
+#include <pmos/memory.h>
+#include <cassert>
+#include <sys/mman.h>
+#include <pmos/utility/scope_guard.hh>
 
 #include "virtio.hh"
 
@@ -103,6 +108,108 @@ uint32_t blk_size = 512;
 
 Virtqueue *data_queue = nullptr;
 
+const auto page_size = getpagesize();
+size_t align_to_page(size_t size)
+{
+    return (size + page_size - 1) & ~(page_size - 1);
+}
+
+#define VIRTIO_BLK_T_IN 0
+#define VIRTIO_BLK_T_OUT 1
+#define VIRTIO_BLK_T_FLUSH 4
+#define VIRTIO_BLK_T_DISCARD 11
+#define VIRTIO_BLK_T_WRITE_ZEROES 13
+struct virtio_blk_req {
+    le32 type;
+    le32 reserved;
+    le64 sector;
+    // u8 data[][512];
+    u8 status;
+};
+
+#define VIRTIO_BLK_S_OK 0
+#define VIRTIO_BLK_S_IOERR 1
+#define VIRTIO_BLK_S_UNSUPP 2
+
+pmos::async::task<std::expected<pmos::Right, int>> handle_disk_read(uint64_t logical_sector_start, uint64_t sector_count)
+{
+    assert(data_queue);
+
+    auto size = sector_count * 512;
+    auto size_aligned = align_to_page(size);
+
+    auto res = pmos::create_mem_object_noexcept(size_aligned, CREATE_FLAG_DMA | CREATE_FLAG_ALLOW_DISCONTINUOUS);
+    if (!res) {
+        co_return std::unexpected(res.error());
+    }
+    auto object = std::move(res.value());
+
+    size_t max_pages = 32;
+    if (seg_max < max_pages) {
+        max_pages = seg_max;
+    }
+    if (size_max > 0 && size_aligned > size_max) {
+        max_pages = size_max / page_size;
+    }
+
+    auto cmd_region = create_normal_region(0, nullptr, page_size, PROT_READ | PROT_WRITE);
+    if ((long)cmd_region.result < 0) {
+        co_return std::unexpected(-ENOMEM);
+    }
+    pmos::utility::scope_guard cleanup_cmd_region([cmd_region]() {
+        munmap(cmd_region.virt_addr, page_size);
+    });
+    auto cmd_phys = get_page_phys_address(0, cmd_region.virt_addr, 0);
+    if ((long)cmd_phys.result < 0) {
+        co_return std::unexpected(cmd_phys.result);
+    }
+    virtio_blk_req *req = (virtio_blk_req *)cmd_region.virt_addr;
+
+    for (size_t read = 0; read < size_aligned; read += page_size * max_pages) {
+        uint32_t bytes_to_read = std::min(size_aligned - read, page_size * max_pages);
+        uint32_t pages_to_read = (bytes_to_read + page_size - 1) / page_size;
+
+        req->type = VIRTIO_BLK_T_IN;
+        req->reserved = 0;
+        req->sector = logical_sector_start + (read / 512);
+
+        std::vector<virtq_desc> descs;
+        descs.reserve(pages_to_read + 2);
+
+        descs.push_back({.addr = cmd_phys.result, .len = 16, .flags = VIRTQ_DESC_F_NEXT, .next = {}}); // Command
+        for (size_t i = 0; i < bytes_to_read; i += page_size) {
+            auto [result, phys_addr] = get_page_phys_address_from_object(object.get(), read + i, 0);
+            if (result != SUCCESS) {
+                co_return std::unexpected(result);
+            }
+            descs.push_back({.addr = phys_addr, .len = static_cast<uint32_t>(std::min<uint32_t>(page_size, bytes_to_read - i)), .flags = VIRTQ_DESC_F_NEXT | VIRTQ_DESC_F_WRITE, .next = {}});
+        }
+        descs.push_back({.addr = cmd_phys.result + 16, .len = 1, .flags = VIRTQ_DESC_F_WRITE, .next = {}}); // Status
+
+        auto size = co_await data_queue->execute_chain(descs);
+        assert(size == bytes_to_read + 17);
+    
+        switch (req->status) {
+        case VIRTIO_BLK_S_OK:
+            break;
+        case VIRTIO_BLK_S_IOERR:
+            co_return std::unexpected(-EIO);
+        case VIRTIO_BLK_S_UNSUPP:
+            co_return std::unexpected(-ENOTSUP);
+        default:
+            co_return std::unexpected(-EIO);
+        }
+    }
+
+    co_return std::move(object);
+}
+
+struct Io : pmos::IoOps {
+    pmos::async::task<std::expected<pmos::Right, int>> read(uint64_t logical_sector_start, uint64_t sector_count) override {
+        return handle_disk_read(logical_sector_start, sector_count);
+    }
+} io_ops;
+
 pmos::async::detached_task init_device()
 {
     virtio_controller = std::make_unique<pmos::DeviceHandler>(dispatcher, device_right);
@@ -178,6 +285,17 @@ pmos::async::detached_task init_device()
     }
 
     std::cout << "virtio-blk: Initialization complete!" << std::endl;
+
+    pmos::DiskInfo info;
+    info.sector_count = capacity;
+    info.logical_sector_size = 512;
+    info.physical_sector_size = blk_size;
+    info.name = "system.disk.virtio-blk";
+    auto disk_handler = pmos::DiskHandler::create(io_ops, std::move(info), dispatcher, pmbus_helper);
+    if (!disk_handler) {
+        std::cout << "virtio-blk: Failed to create disk handler!" << std::endl;
+        exit(1);
+    }
 }
 
 int main(int argc, char **argv)
@@ -186,10 +304,6 @@ int main(int argc, char **argv)
     parse_args(argc, argv);
 
     init_device();
-
-    // init_timer();
-    // nvme_handle();
-    // nvme_controller_main();
 
     dispatcher.dispatch().value();
 

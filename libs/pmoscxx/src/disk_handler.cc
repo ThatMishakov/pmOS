@@ -23,7 +23,7 @@ bool handle_create_right(pmos::Right disk_right, int result, pmos::Right &reply_
 
 void handle_create_right_error(int result, pmos::Right &reply_right)
 {
-    handle_create_right({}, -result, reply_right);
+    handle_create_right({}, result, reply_right);
 }
 
 pmos::async::detached_task handle_ipc(pmos::DiskHandler *disk_handler, pmos::ReceiveRight port_right, uint64_t from_sector, uint64_t to_sector_count);
@@ -109,7 +109,7 @@ void handle_disk_read(pmos::Right memory_object, int result, pmos::Right &reply_
 
 void handle_disk_read_error(int result, pmos::Right &reply_right)
 {
-    handle_disk_read({}, -result, reply_right);
+    handle_disk_read({}, result, reply_right);
 }
 
 pmos::async::detached_task publish_disk(pmos::DiskHandler *disk_handler, pmos::Right right)

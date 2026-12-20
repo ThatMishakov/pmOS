@@ -6,6 +6,7 @@
 #include <sys/mman.h>
 #include <pmos/endian.hh>
 #include <pmos/utility/scope_guard.hh>
+#include <vector>
 
 using namespace pmos;
 
@@ -45,6 +46,8 @@ struct virtio_pci_common_cfg {
 };
 
 namespace {
+
+std::vector<Virtqueue *> virtqueues;
 
 std::pair<uint32_t, uint32_t> split_le(uint64_t value)
 {
@@ -385,7 +388,7 @@ Virtqueue *Virtqueue::create(uint16_t size)
 
     // Init one virtqueue
     queue_select(idx);
-    const uint16_t queue_size = pci_queue_size();
+    const uint16_t queue_size = ::queue_size();
     if (queue_size < 1) {
         std::cout << "virtio: Virtqueue " << idx << " has size 0!" << std::endl;
         return nullptr;
@@ -456,6 +459,8 @@ Virtqueue *Virtqueue::create(uint16_t size)
     cleanup_region.dismiss();
     cleanup_avail_region.dismiss();
     cleanup_used_region.dismiss();
+
+    virtqueues.push_back(queue.get());
 
     return queue.release();
 }

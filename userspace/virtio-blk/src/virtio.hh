@@ -59,6 +59,7 @@ private:
 public:
     static Virtqueue *create(uint16_t size = DEFAULT_QUEUE_SIZE);
 
+    pmos::async::task<size_t> execute_chain(std::span<virtq_desc> descriptors);
 };
 
 } // namespace pmos
