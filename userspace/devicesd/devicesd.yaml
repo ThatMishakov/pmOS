@@ -3,3 +3,4 @@ services:
   path: /devicesd.elf
   description: Devices Server
   run_type: ALWAYS_ONCE
+  cmdline: "--platform-right $PLATFORM_RIGHT"

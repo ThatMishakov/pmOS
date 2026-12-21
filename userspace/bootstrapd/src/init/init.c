@@ -14,6 +14,9 @@
 #include <inttypes.h>
 #include <pmos/ipc.h>
 #include "args.h"
+#include <assert.h>
+
+extern pmos_right_t platform_right;
 
 struct module_descriptor_list {
     struct module_descriptor_list *next;
@@ -377,6 +380,15 @@ static int reserve_instances_vector(struct Service *service)
     return 0;
 }
 
+static bool matches(const char *name, size_t name_length, const char *str)
+{
+    size_t str_len = strlen(str);
+    if (name_length != str_len)
+        return false;
+
+    return !strncmp(name, str, str_len);
+}
+
 extern pmos_right_t stdout_pipe[2], stderr_pipe[2];
 result_t clone_right_to(uint64_t task_group_id, pmos_right_t *right, uint64_t *out_right_id);
 
@@ -385,6 +397,7 @@ struct ServiceContext {
     uint64_t group_id;
 
     pmos_right_t stdout_right, stderr_right;
+    pmos_right_t platform_right;
 };
 static size_t service_callback(const char *name, size_t name_length, char *out_buffer, void *ctx)
 {
@@ -393,19 +406,17 @@ static size_t service_callback(const char *name, size_t name_length, char *out_b
     if (c->result)
         return 0;
 
-    size_t size = strlen("STDOUT_RIGHT");
-
-    if (name_length != size)
-        return 0;
-
     uint64_t *out_right = NULL;
     uint64_t *in_right = NULL;
-    if (!strncmp(name, "STDOUT_RIGHT", size)) {
+    if (matches(name, name_length, "STDOUT_RIGHT")) {
         out_right = &c->stdout_right;
         in_right = &stdout_pipe[0];
-    } else if (!strncmp(name, "STDERR_RIGHT", size)) {
+    } else if (matches(name, name_length, "STDERR_RIGHT")) {
         out_right = &c->stderr_right;
         in_right = &stderr_pipe[0];
+    } else if (matches(name, name_length, "PLATFORM_RIGHT")) {
+        out_right = &platform_right;
+        in_right = &c->platform_right;
     } else {
         return 0;
     }
@@ -648,28 +659,9 @@ struct Context {
     uint64_t group_id;
 };
 
-static size_t start_callback(const char *name, size_t name_length, char *out_buffer, void *ctx)
+static size_t fill_transfer_right(struct Context *context, int index, char *out_buffer)
 {
-    struct Context *context = ctx;
-    size_t size = strlen("RIGHT0");
-
-    if (context->result)
-        return 0;
-
-    if (name_length != size)
-        return 0;
-
-    int index = 0;
-    if (!strncmp(name, "RIGHT0", size))
-        index = 0;
-    else if (!strncmp(name, "RIGHT1", size))
-        index = 1;
-    else if (!strncmp(name, "RIGHT2", size))
-        index = 2;
-    else if (!strncmp(name, "RIGHT3", size))
-        index = 3;
-    else
-        return 0;
+    assert(index >= 0 && index < 4);
 
     if (!context->transfered_right_ids[index]) {
         if (!context->rights[index]) {
@@ -694,6 +686,25 @@ static size_t start_callback(const char *name, size_t name_length, char *out_buf
         return sprintf(out_buffer, "%"PRIu64, context->transfered_right_ids[index]);
     else
         return snprintf(NULL, 0, "%"PRIu64, context->transfered_right_ids[index]);
+}
+
+static size_t start_callback(const char *name, size_t name_length, char *out_buffer, void *ctx)
+{
+    struct Context *context = ctx;
+
+    if (context->result)
+        return 0;
+
+    if (matches(name, name_length, "RIGHT0"))
+        return fill_transfer_right(context, 0, out_buffer);
+    else if (matches(name, name_length, "RIGHT1"))
+        return fill_transfer_right(context, 1, out_buffer);
+    else if (matches(name, name_length, "RIGHT2"))
+        return fill_transfer_right(context, 2, out_buffer);
+    else if (matches(name, name_length, "RIGHT3"))
+        return fill_transfer_right(context, 3, out_buffer);
+    else
+        return 0;
 }
 
 int start_service_request(struct Service *service, const char *cmdline, size_t cmdline_length, pmos_right_t *extra_rights)
