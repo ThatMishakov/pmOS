@@ -8,6 +8,7 @@
 #include <memory/vmm.hh>
 #include <memory/paging.hh>
 #include <pmos/utility/scope_guard.hh>
+#include <platform/platform.hh>
 
 using namespace kernel;
 using namespace kernel::log;
@@ -534,4 +535,22 @@ void init_initrd()
     }
 
     initrd_modules = {};
+}
+
+klib::unique_ptr<load_tag_generic> construct_load_tag_platform(proc::TaskGroup *group)
+{
+    assert(group);
+    auto right = platform::PlatformRight::create_for_group(group);
+    if (!right)
+        panic("Failed to create platform right for task 1");
+
+    klib::unique_ptr<load_tag_generic> tag = (load_tag_generic *)new load_tag_platform;
+    if (!tag)
+        panic("Failed to allocate memory for platform load tag");
+
+    auto t               = (load_tag_platform *)tag.get();
+    t->header            = LOAD_TAG_PLATFORM_HEADER;
+    t->platform_right_id = right.val->right_sender_id;
+
+    return tag;
 }

@@ -749,6 +749,10 @@ void init_task1(multiboot_info* info)
     if (t && !tags.push_back(klib::move(t)))
         panic("Failed to add modules tag");
 
+    t = construct_load_tag_platform(group.val);
+    if (t && !tags.push_back(klib::move(t)))
+        panic("Failed to add platform tag");
+
     auto p = task->atomic_load_elf(object.val, task1->path, tags, group.val);
     if (!p.success() || !p.val)
         panic("Failed to load task 1: %" PRId64, p.result);

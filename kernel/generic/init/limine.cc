@@ -38,7 +38,7 @@
 #include "../memory/temp_mapper.hh"
 #include "../memory/vmm.hh"
 
-#include <dtb/dtb.hh>
+#include <platform/dtb.hh>
 #include <kern_logger/kern_logger.hh>
 #include <memory/mem_object.hh>
 #include <paging/arch_paging.hh>
@@ -597,6 +597,10 @@ void init_task1()
     t = construct_load_tag_for_modules(group.val);
     if (t && !tags.push_back(klib::move(t)))
         panic("Failed to add modules tag");
+
+    t = construct_load_tag_platform(group.val);
+    if (t && !tags.push_back(klib::move(t)))
+        panic("Failed to add platform tag");
 
     auto p = task->atomic_load_elf(object.val, task1->path, tags, group.val);
     if (!p.success() || !p.val)

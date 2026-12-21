@@ -32,7 +32,7 @@
 #include <uacpi/acpi.h>
 #include <cpus/floating_point.hh>
 #include <cpus/timer.hh>
-#include <dtb/dtb.hh>
+#include <platform/dtb.hh>
 #include <interrupts/interrupts.hh>
 #include <interrupts/plic.hh>
 #include <kern_logger/kern_logger.hh>

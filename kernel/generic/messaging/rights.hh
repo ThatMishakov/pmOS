@@ -33,6 +33,7 @@ enum class RightType : u8 {
     Timer,
     Process,
     TaskGroup,
+    Platform,
 };
 
 struct Right {
