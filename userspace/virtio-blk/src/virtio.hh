@@ -2,6 +2,9 @@
 #include <pmos/device_handler.hh>
 #include <pmos/async/coroutines.hh>
 #include <pmos/endian.hh>
+#include <vector>
+#include <pmos/containers/intrusive_list.hh>
+#include <pmos/containers/intrusive_bst.hh>
 
 namespace pmos {
 
@@ -51,12 +54,78 @@ private:
     static constexpr uint16_t DEFAULT_QUEUE_SIZE = 65536 / sizeof(virtq_desc);
     Virtqueue() = default;
 
+    uint16_t id = 0;
     size_t notify_offset = 0;
     uint16_t size = 0;
     void *descr_table = nullptr;
     void *available_ring = nullptr;
     void *used_ring = nullptr;
+
+    std::vector<uint16_t> free_descs;
+
+    pmos::async::task<size_t> run_chain(uint16_t head);
+
+    pmos::async::task<std::vector<uint16_t>> allocate_descriptors(size_t count);
+    void return_descriptors(std::vector<uint16_t> descs);
+
+    struct WaitDescriptors {
+        inline bool await_ready() noexcept
+        {
+            return false;
+        }
+        inline void await_suspend(std::coroutine_handle<> h)
+        {
+            this->h = h;
+            queue.waiters.push_back(this);
+        }
+        inline void await_resume() noexcept
+        {}
+
+        std::coroutine_handle<> h;
+        Virtqueue &queue;
+        pmos::containers::DoubleListHead<WaitDescriptors> node;
+        uint16_t count;
+
+        WaitDescriptors(Virtqueue &queue, uint16_t count): queue(queue), count(count)
+        {}
+    };
+
+    pmos::containers::CircularDoubleList<WaitDescriptors, &WaitDescriptors::node> waiters;
+
+    struct AvailDescriptor {
+        inline bool await_ready() noexcept
+        {
+            return false;
+        }
+        inline void await_suspend(std::coroutine_handle<> h)
+        {
+            this->h = h;
+            queue.avail_waiters.insert(this);
+        }
+        inline size_t await_resume() noexcept
+        {
+            return size;
+        }
+
+        std::coroutine_handle<> h;
+        Virtqueue &queue;
+        uint16_t index;
+        pmos::containers::RBTreeNode<AvailDescriptor> node;
+        size_t size;
+
+        AvailDescriptor(Virtqueue &queue, uint16_t index): queue(queue), index(index)
+        {}
+    };
+
+    pmos::containers::RedBlackTree<AvailDescriptor, &AvailDescriptor::node,
+                                   detail::TreeCmp<AvailDescriptor, uint16_t, &AvailDescriptor::index>>::RBTreeHead
+        avail_waiters;
+
+    void ring();
+
 public:
+    void poll();
+
     static Virtqueue *create(uint16_t size = DEFAULT_QUEUE_SIZE);
 
     pmos::async::task<size_t> execute_chain(std::span<virtq_desc> descriptors);

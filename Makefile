@@ -134,7 +134,7 @@ qemu-x86 qemu-x86-compat:
 		-m 512M\
 	       	-smp 1\
 	       	-serial stdio \
-		-device intel-iommu -cpu max,x2apic=on,+smep,+smap,+fred -no-reboot -smp 1
+		-device intel-iommu -cpu max,x2apic=on,+smep,+smap,+fred -no-reboot -smp 1 -trace "virtio_blk_*"
 
 qemu-x86-gdb: $(x86_64-HYPER-IMG) ovmf-x86
 	qemu-system-x86_64 \

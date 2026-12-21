@@ -7,6 +7,7 @@
 #include <pmos/endian.hh>
 #include <pmos/utility/scope_guard.hh>
 #include <vector>
+#include <pmos/ipc.h>
 
 using namespace pmos;
 
@@ -150,6 +151,8 @@ pmos::async::task<std::unique_ptr<Accessor>> parse_capability(uint16_t offset)
 
 std::unique_ptr<Accessor> virtio_common;
 std::unique_ptr<Accessor> virtio_notify;
+size_t notify_multiplier = 0;
+
 std::unique_ptr<Accessor> virtio_isr;
 std::unique_ptr<Accessor> virtio_device_cfg;
 
@@ -171,6 +174,8 @@ pmos::async::task<bool> init_pci()
             if (virtio_notify)
                 continue;
             virtio_notify = co_await parse_capability(cap);
+
+            notify_multiplier = co_await virtio_controller->pci_readl(cap + 16);
             break;
         }
         case VIRTIO_PCI_CAP_ISR_CFG: {
@@ -265,7 +270,15 @@ void pci_queue_set_device(uint64_t addr)
 }
 uint16_t pci_queue_notify_offset()
 {
-    return convert_le(virtio_common->read16(0x1c));
+    return convert_le(virtio_common->read16(0x1e));
+}
+void pci_notify_queue(uint16_t notify_off, uint16_t queue_index)
+{
+    virtio_notify->write16(notify_off * notify_multiplier, convert_le(queue_index));
+}
+void pci_queue_set_enable(uint16_t enable)
+{
+    virtio_common->write16(0x1c, convert_le(enable));
 }
 
 uint16_t num_virtqueues()
@@ -296,6 +309,14 @@ uint16_t queue_notify_offset()
 {
     return pci_queue_notify_offset();
 }
+void notify_queue(uint16_t notify_off, uint16_t queue_index)
+{
+    pci_notify_queue(notify_off, queue_index);
+}
+void queue_enable()
+{
+    pci_queue_set_enable(1);
+}
 
 uint16_t num_queues = 0;
 size_t created_queues = 0;
@@ -304,20 +325,64 @@ size_t created_queues = 0;
 
 using namespace pmos;
 
+pmos::async::detached_task handle_interrupts(pmos::ReceiveRight int_right)
+{
+    while (1) {
+        auto msg = co_await dispatcher->get_message(int_right);
+        if (!msg) {
+            fprintf(stderr, "ahcid: Failed to get message: %i\n", msg.error());
+            exit(1);
+        }
+
+        auto request = (IPC_Generic_Msg *)msg->data.data();
+        switch (request->type) {
+        case IPC_Kernel_Interrupt_NUM: {
+            auto status = virtio_isr->read8(0);
+            pmos::complete_interrupt(int_right);
+
+            if (status & 0x1) {
+                for (auto queue : virtqueues) {
+                    assert(queue);
+                    queue->poll();
+                }
+            }
+
+            if (status & 0x2) {
+                std::cout << "virtio: Device configuration change interrupt!" << std::endl;
+            }
+        } break;
+        default:
+            printf("virtio: unknown message type: %i in interrupt handler!\n", request->type);
+            exit(1);
+            break;
+        }
+    }
+}
+
 pmos::async::task<bool> pmos::virtio_init(pmos::DeviceHandler *handler, pmos::PortDispatcher *dispatcher)
 {
     virtio_controller = handler;
     ::dispatcher = dispatcher;
 
     auto device_type = co_await virtio_controller->get_device_type();
+    bool result = false;
     switch (device_type) {
     case DeviceHandler::DeviceType::PCI:
-        co_return co_await init_pci();
+        result = co_await init_pci();
         break;
     default:
         std::cout << "virtio: Unsupported device type!" << std::endl;
+        result = false;
+    }
+    if (!result) {
+        std::cout << "virtio: Failed to initialize virtio controller!" << std::endl;
         co_return false;
     }
+
+    auto r = co_await virtio_controller->register_interrupt();
+    handle_interrupts(std::move(r));
+
+    co_return true;
 }
 
 Accessor *pmos::device_cfg()
@@ -455,10 +520,18 @@ Virtqueue *Virtqueue::create(uint16_t size)
     queue->used_ring = used_virt;
 
     queue->notify_offset = queue_notify_offset();
+    queue->id = idx;
+
+    queue_enable();
 
     cleanup_region.dismiss();
     cleanup_avail_region.dismiss();
     cleanup_used_region.dismiss();
+
+    queue->free_descs.reserve(wanted_size);
+    for (uint16_t i = 0; i < wanted_size; ++i) {
+        queue->free_descs.push_back(i);
+    }
 
     virtqueues.push_back(queue.get());
 
@@ -483,3 +556,98 @@ bool pmos::finish_init()
 
     return true;
 }
+
+pmos::async::task<size_t> Virtqueue::execute_chain(std::span<virtq_desc> descriptors)
+{
+    auto slots = co_await allocate_descriptors(descriptors.size());
+    assert(slots.size() == descriptors.size());
+
+    auto count = descriptors.size();
+    if (count == 0)
+        co_return 0;
+
+    size_t i = 0;
+    virtq_desc *desc_table = reinterpret_cast<virtq_desc *>(descr_table);
+    for (auto d: descriptors) {
+        auto id = slots[i++];
+        desc_table[id] = d;
+        if (i < count) {
+            uint16_t flags = desc_table[id].flags;
+            flags |= VIRTQ_DESC_F_NEXT;
+            desc_table[id].flags = flags;
+            desc_table[id].next = slots[i];
+        } else {
+            uint16_t flags = desc_table[id].flags;
+            flags &= ~VIRTQ_DESC_F_NEXT;
+            desc_table[id].flags = flags;
+            desc_table[id].next = 0;
+        }
+    }
+
+    auto out = co_await run_chain(slots[0]);
+
+    return_descriptors(std::move(slots));
+
+    co_return out;
+}
+
+pmos::async::task<std::vector<uint16_t>> Virtqueue::allocate_descriptors(size_t count)
+{
+    if (count == 0) {
+        co_return {};
+    }
+
+    while (true) {
+        if (free_descs.size() >= count) {
+            auto start = free_descs.end() - count;
+            std::vector<uint16_t> allocated(start, free_descs.end());
+            free_descs.erase(start, free_descs.end());
+            co_return allocated;
+        }
+
+        co_await WaitDescriptors(*this, count);
+    }
+}
+
+void Virtqueue::return_descriptors(std::vector<uint16_t> descs)
+{
+    free_descs.insert(free_descs.end(), descs.begin(), descs.end());
+
+    while (!waiters.empty()) {
+        auto &waiter = waiters.front();
+        if (free_descs.size() >= waiter.count) {
+            waiters.erase(&waiter);
+            waiter.h.resume();
+        } else {
+            break;
+        }
+    }
+}
+
+struct virtq_avail {
+    le16 flags;
+    uint16_t idx;
+    le16 ring[];
+};
+static_assert(sizeof(virtq_avail) == 4);
+
+pmos::async::task<size_t> Virtqueue::run_chain(uint16_t head)
+{
+    auto avail = reinterpret_cast<virtq_avail *>(available_ring);
+
+    uint16_t idx = convert_le(avail->idx);
+    avail->ring[idx % size] = head;
+    __atomic_store_n(&avail->idx, convert_le<uint16_t>(idx + 1), __ATOMIC_RELEASE);
+
+    dma_wmb();
+
+    ring();
+
+    co_return co_await AvailDescriptor(*this, head);
+}
+
+void Virtqueue::ring()
+{
+    notify_queue(notify_offset, id);
+}
+

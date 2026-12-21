@@ -22,32 +22,6 @@ auto pmbus_helper = pmos::PMBUSHelper(dispatcher);
 
 std::unique_ptr<pmos::DeviceHandler> virtio_controller = nullptr;
 
-// pmos::async::detached_task handle_interrupts(pmos::ReceiveRight int_right)
-// {
-//     while (1) {
-//         auto msg = co_await dispatcher.get_message(int_right);
-//         if (!msg) {
-//             fprintf(stderr, "ahcid: Failed to get message: %i\n", msg.error());
-//             exit(1);
-//         }
-
-//         auto request = (IPC_Generic_Msg *)msg->data.data();
-//         switch (request->type) {
-//         case IPC_Kernel_Interrupt_NUM: {
-//             // Mask all interrupts, then complete them, then handle them
-//             nvme_write32(NVME_REG_INTMS, 0xffffffff);
-//             pmos::complete_interrupt(int_right);
-
-//             check_nvme_interrupts();
-//         } break;
-//         default:
-//             printf("virtio-blk: unknown message type: %i in interrupt handler!\n", request->type);
-//             exit(1);
-//             break;
-//         }
-//     }
-// }
-
 void usage(char *name)
 {
     std::cout << "virtio_blk Usage: " << name << " --right-id <ID of the right to the virtio controller>" << std::endl;
@@ -152,7 +126,7 @@ pmos::async::task<std::expected<pmos::Right, int>> handle_disk_read(uint64_t log
         max_pages = size_max / page_size;
     }
 
-    auto cmd_region = create_normal_region(0, nullptr, page_size, PROT_READ | PROT_WRITE);
+    auto cmd_region = create_normal_region(0, nullptr, page_size, PROT_READ | PROT_WRITE | CREATE_FLAG_DMA);
     if ((long)cmd_region.result < 0) {
         co_return std::unexpected(-ENOMEM);
     }
@@ -176,7 +150,7 @@ pmos::async::task<std::expected<pmos::Right, int>> handle_disk_read(uint64_t log
         std::vector<virtq_desc> descs;
         descs.reserve(pages_to_read + 2);
 
-        descs.push_back({.addr = cmd_phys.result, .len = 16, .flags = VIRTQ_DESC_F_NEXT, .next = {}}); // Command
+        descs.push_back({.addr = cmd_phys.phys_addr, .len = 16, .flags = VIRTQ_DESC_F_NEXT, .next = {}}); // Command
         for (size_t i = 0; i < bytes_to_read; i += page_size) {
             auto [result, phys_addr] = get_page_phys_address_from_object(object.get(), read + i, 0);
             if (result != SUCCESS) {
@@ -184,7 +158,7 @@ pmos::async::task<std::expected<pmos::Right, int>> handle_disk_read(uint64_t log
             }
             descs.push_back({.addr = phys_addr, .len = static_cast<uint32_t>(std::min<uint32_t>(page_size, bytes_to_read - i)), .flags = VIRTQ_DESC_F_NEXT | VIRTQ_DESC_F_WRITE, .next = {}});
         }
-        descs.push_back({.addr = cmd_phys.result + 16, .len = 1, .flags = VIRTQ_DESC_F_WRITE, .next = {}}); // Status
+        descs.push_back({.addr = cmd_phys.phys_addr + 16, .len = 1, .flags = VIRTQ_DESC_F_WRITE, .next = {}}); // Status
 
         auto size = co_await data_queue->execute_chain(descs);
         assert(size == bytes_to_read + 17);
