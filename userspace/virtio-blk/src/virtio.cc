@@ -557,7 +557,7 @@ bool pmos::finish_init()
     return true;
 }
 
-pmos::async::task<size_t> Virtqueue::execute_chain(std::span<virtq_desc> descriptors)
+pmos::async::task<uint32_t> Virtqueue::execute_chain(std::span<virtq_desc> descriptors)
 {
     auto slots = co_await allocate_descriptors(descriptors.size());
     assert(slots.size() == descriptors.size());
@@ -631,7 +631,7 @@ struct virtq_avail {
 };
 static_assert(sizeof(virtq_avail) == 4);
 
-pmos::async::task<size_t> Virtqueue::run_chain(uint16_t head)
+pmos::async::task<uint32_t> Virtqueue::run_chain(uint16_t head)
 {
     auto avail = reinterpret_cast<virtq_avail *>(available_ring);
 
@@ -651,3 +651,43 @@ void Virtqueue::ring()
     notify_queue(notify_offset, id);
 }
 
+/* le32 is used here for ids for padding reasons. */
+struct virtq_used_elem {
+    /* Index of start of used descriptor chain. */
+    le32 id;
+    /* Total length of the descriptor chain which was used (written to) */
+    le32 len;
+};
+
+struct virtq_used {
+    #define VIRTQ_USED_F_NO_NOTIFY 1
+    le16 flags;
+    // le16 idx;
+    uint16_t idx;
+    struct virtq_used_elem ring[ /* Queue Size */];
+    // le16 avail_event; /* Only if VIRTIO_F_EVENT_IDX */
+};
+
+void Virtqueue::poll()
+{
+    auto complete_desc = [this](uint16_t desc_id, uint32_t size) {
+        auto it = avail_waiters.find(desc_id);
+        assert(it != avail_waiters.end());
+        it->size = size;
+        avail_waiters.erase(it);
+        it->h.resume();
+    };
+
+    auto used = reinterpret_cast<virtq_used *>(used_ring);
+
+    dma_rmb();
+
+    while (last_seen_used != convert_le(__atomic_load_n(&used->idx, __ATOMIC_ACQUIRE))) {
+        dma_rmb();
+
+        auto elem = used->ring[last_seen_used % size];
+        complete_desc(static_cast<uint16_t>(elem.id), elem.len);
+
+        last_seen_used++;
+    }
+}

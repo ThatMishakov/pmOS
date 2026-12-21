@@ -161,7 +161,7 @@ pmos::async::task<std::expected<pmos::Right, int>> handle_disk_read(uint64_t log
         descs.push_back({.addr = cmd_phys.phys_addr + 16, .len = 1, .flags = VIRTQ_DESC_F_WRITE, .next = {}}); // Status
 
         auto size = co_await data_queue->execute_chain(descs);
-        assert(size == bytes_to_read + 17);
+        assert(size == bytes_to_read + 1);
     
         switch (req->status) {
         case VIRTIO_BLK_S_OK:

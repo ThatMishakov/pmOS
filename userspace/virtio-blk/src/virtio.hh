@@ -59,11 +59,13 @@ private:
     uint16_t size = 0;
     void *descr_table = nullptr;
     void *available_ring = nullptr;
+
+    uint16_t last_seen_used = 0;
     void *used_ring = nullptr;
 
     std::vector<uint16_t> free_descs;
 
-    pmos::async::task<size_t> run_chain(uint16_t head);
+    pmos::async::task<uint32_t> run_chain(uint16_t head);
 
     pmos::async::task<std::vector<uint16_t>> allocate_descriptors(size_t count);
     void return_descriptors(std::vector<uint16_t> descs);
@@ -102,7 +104,7 @@ private:
             this->h = h;
             queue.avail_waiters.insert(this);
         }
-        inline size_t await_resume() noexcept
+        inline uint32_t await_resume() noexcept
         {
             return size;
         }
@@ -111,7 +113,7 @@ private:
         Virtqueue &queue;
         uint16_t index;
         pmos::containers::RBTreeNode<AvailDescriptor> node;
-        size_t size;
+        uint32_t size;
 
         AvailDescriptor(Virtqueue &queue, uint16_t index): queue(queue), index(index)
         {}
@@ -128,7 +130,7 @@ public:
 
     static Virtqueue *create(uint16_t size = DEFAULT_QUEUE_SIZE);
 
-    pmos::async::task<size_t> execute_chain(std::span<virtq_desc> descriptors);
+    pmos::async::task<uint32_t> execute_chain(std::span<virtq_desc> descriptors);
 };
 
 } // namespace pmos
