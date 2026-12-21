@@ -415,8 +415,8 @@ static size_t service_callback(const char *name, size_t name_length, char *out_b
         out_right = &c->stderr_right;
         in_right = &stderr_pipe[0];
     } else if (matches(name, name_length, "PLATFORM_RIGHT")) {
-        out_right = &platform_right;
-        in_right = &c->platform_right;
+        out_right = &c->platform_right;
+        in_right = &platform_right;
     } else {
         return 0;
     }

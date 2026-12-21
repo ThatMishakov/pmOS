@@ -49,16 +49,6 @@
 
 char *exec = NULL;
 
-void usage()
-{
-    printf("Usage: %s [args] - initializes and manages devices in pmOS.\n"
-           " Supported arguments:\n"
-           "   --rsdp-desc <addr> - sets RSDP physical address\n"
-           "   --rsdp20-desc <addr> - sets RSDP 2.0 physical address\n",
-           exec ? exec : "");
-    exit(0);
-}
-
 #define CONTROL_PORT 10
 
 pmos_port_t main_port          = 0;
@@ -70,7 +60,7 @@ void request_pci_devices(Message_Descriptor *desc, IPC_Request_PCI_Devices *d,
                          pmos_right_t reply_right);
 void publish_object_reply(Message_Descriptor *desc, IPC_BUS_Publish_Object_Reply *r);
 
-void init_acpi();
+bool init_acpi();
 
 void *shutdown_thread(void *);
 
@@ -163,11 +153,46 @@ end:
         pmos_bus_object_free(bus_object);
 }
 
-int main(int , char **)
+pmos_right_t platform_right = INVALID_RIGHT;
+
+void usage()
+{
+    printf("Usage: %s [args] - initializes and manages devices in pmOS.\n"
+           " Supported arguments:\n"
+           "   --platform-right <platform_right>\n",
+           exec ? exec : "");
+    exit(0);
+}
+
+static void parse_args(int argc, char **argv)
+{
+    exec = argv[0];
+
+    for (int i = 1; i < argc; ++i) {
+        char *arg = argv[i];
+
+        if (!strcmp(arg, "--platform-right")) {
+            ++i;
+            if (i >= argc) {
+                fprintf(stderr, "Missing argument for --platform-right\n");
+                exit(1);
+            }
+
+            platform_right = strtoull(argv[i], NULL, 0);
+        } else if (!strcmp(arg, "--help")) {
+            usage();
+        } else {
+            fprintf(stderr, "Unknown argument: %s\n", arg);
+            usage();
+        }
+    }
+}
+
+int main(int argc, char **argv)
 {
     printf("Hello from devicesd!. My PID: %lx\n", get_task_id());
 
-    // parse_args(argc, argv);
+    parse_args(argc, argv);
 
 #if defined(__x86_64__) || defined(__i386__)
     pmos_request_io_permission();

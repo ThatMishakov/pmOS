@@ -319,6 +319,9 @@ void syscall_terminate_process(TaskDescriptor *task);
 void syscall_select_message(TaskDescriptor *task);
 // Parameters: u64 port_id, ulong rights_array, ulong array_size, ulong message_struct, flags
 
+void syscall_get_platform_resource(TaskDescriptor *task);
+// Parameters: u64 platform_right, u32 resource_type, u32 resource_id, ulong buffer, ulong buffer_size
+
 struct SyscallRetval {
     TaskDescriptor *task;
     u64 operator=(u64 value);
