@@ -60,6 +60,9 @@ public:
     pmos::async::task<void> pci_writew(uint16_t offset, uint16_t val);
     pmos::async::task<void> pci_writeb(uint16_t offset, uint8_t val);
 
+    // 0 - not found
+    pmos::async::task<uint16_t> pci_get_capability(uint16_t cap_id, unsigned idx = 0);
+
     inline DeviceHandler(pmos::PortDispatcher &dispatcher, pmos::Right &device_right)
         : device_right(device_right), dispatcher(dispatcher)
     {

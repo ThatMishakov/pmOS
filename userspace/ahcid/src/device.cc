@@ -68,9 +68,7 @@ pmos::async::detached_task handle_device(AHCIPort &parent)
     parent.port_receive_right = std::make_shared<RRWrapper>(RRWrapper{std::move(e->second), false});
     parent.port_receive_rights.insert(parent.port_receive_right);
 
-    auto disk = co_await publish_disk(parent, sector_count, logical_sector_size, physical_sector_size);
-    
-    printf("Port %i disk published: %" PRIu64 "\n", parent.index, disk);
+    publish_disk(parent, sector_count, logical_sector_size, physical_sector_size);
 }
 
 bool GetCmdIndex::await_ready() const noexcept { return parent.active_cmd_slots < num_slots; }

@@ -91,6 +91,11 @@ struct PCIBarInfo {
     uint64_t address;
 };
 
+struct PCICapability {
+    uint16_t id;
+    uint16_t offset;
+};
+
 struct PCIDevice {
     uint16_t group;
     uint8_t bus;
@@ -119,6 +124,9 @@ struct PCIDevice {
 
     // If the BAR is 64 bits, the next BAR is reported as none
     struct PCIBarInfo bars[6];
+
+    unsigned capabilities_count;
+    struct PCICapability capabilities[48];
 };
 
 struct LegacyAddr {

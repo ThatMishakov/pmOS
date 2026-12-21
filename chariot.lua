@@ -23,7 +23,7 @@ local common = chariot.read_file("scripts/chariot-common.sh")
     :gsub("@MESON_CROSS_FILE@", function() return chariot.read_file("scripts/meson.cross-file") end)
     :gsub("@CMAKE_TOOLCHAIN@", function() return chariot.read_file("scripts/CMakeToolchain.txt") end)
 local services = {"ahcid", "devicesd", "logd", "processd", "terminald", "blockd",
-                  "ps2d", "tests", "ns16550", "pmbus", "nvmed"}
+                  "ps2d", "tests", "ns16550", "pmbus", "nvmed", "virtio-blk"}
 if arch == "x86_64" or arch == "i686" then table.insert(services, "i8042") end
 if arch ~= "m68k" then table.insert(services, "ext4") end
 

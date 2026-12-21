@@ -242,4 +242,33 @@ pmos::async::task<DeviceHandler::Resource> DeviceHandler::get_resource(RequestTy
     co_return resource;
 }
 
+pmos::async::task<uint16_t> DeviceHandler::pci_get_capability(uint16_t cap_id, unsigned idx)
+{
+    IPC_PCI_Get_Capability request = {
+        .type = IPC_PCI_Get_Capability_NUM,
+        .flags = 0,
+        .cap_id = cap_id,
+        .index = idx,
+    };
+
+    auto &cmd_port = dispatcher.get_port();
+    auto right = send_devicesd(request, &cmd_port, device_right);
+    auto msg_reply = co_await dispatcher.get_message(right);
+
+    if (msg_reply->data.size() < sizeof(IPC_PCI_Get_Capability_Reply))
+        throw std::system_error(EPROTO, std::generic_category(), "Unexpected message size in pci_get_capability");
+
+    auto *reply = (IPC_PCI_Get_Capability_Reply *)msg_reply->data.data();
+    if (reply->type != IPC_PCI_Get_Capability_Reply_NUM)
+        throw std::system_error(EPROTO, std::generic_category(), "Unexpected message type in pci_get_capability");
+
+    if (reply->result == -ENOENT)
+        co_return 0;
+
+    if (reply->result < 0)
+        throw std::system_error(-reply->result, std::generic_category(), "Failed to get PCI capability");
+
+    co_return reply->offset;
+}
+
 } // namespace pmos

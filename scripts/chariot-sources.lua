@@ -17,6 +17,12 @@ return {
             Local("userspace/nvmed"),
         }
     end,
+    ["userspace/virtio-blk"] = function()
+        return Source {
+            name = "virtio-blk",
+            Local("userspace/virtio-blk"),
+        }
+    end,
     ["bash"] = function()
         return Source {
             name = "bash",
