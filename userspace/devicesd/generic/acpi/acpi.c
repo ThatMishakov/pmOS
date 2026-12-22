@@ -961,6 +961,7 @@ static int acpi_callback(Message_Descriptor *desc, void *msg_buff, pmos_right_t 
 
         get_acpi_resources(device, msg_buff, desc->size, reply_right);
     }
+        break;
     default:
         fprintf(stderr, "Received message with unknown type %i for ACPI device %s\n", msg->type,
                 device->path);

@@ -45,14 +45,14 @@ static uacpi_iteration_decision find_virtio_resources(void *ctx, uacpi_resource 
     } break;
 
     case UACPI_RESOURCE_TYPE_FIXED_MEMORY32: {
-        auto *mem = &resource->fixed_memory32;
+        auto mem = &resource->fixed_memory32;
         if (res->have_phys_addr)
             break;
         res->phys_addr = mem->address;
         res->have_phys_addr = true;
     } break;
     case UACPI_RESOURCE_TYPE_ADDRESS32: {
-        auto *mem = &resource->address32;
+        auto mem = &resource->address32;
         if (mem->common.type != UACPI_RANGE_MEMORY)
             break;
         if (res->have_phys_addr)
@@ -61,7 +61,7 @@ static uacpi_iteration_decision find_virtio_resources(void *ctx, uacpi_resource 
         res->have_phys_addr = true;
     } break;
     case UACPI_RESOURCE_TYPE_ADDRESS64: {
-        auto *mem = &resource->address64;
+        auto mem = &resource->address64;
         if (mem->common.type != UACPI_RANGE_MEMORY)
             break;
         if (res->have_phys_addr)
@@ -70,7 +70,7 @@ static uacpi_iteration_decision find_virtio_resources(void *ctx, uacpi_resource 
         res->have_phys_addr = true;
     } break;
     case UACPI_RESOURCE_TYPE_MEMORY32: {
-        auto *mem = &resource->memory32;
+        auto mem = &resource->memory32;
         if (res->have_phys_addr)
             break;
         res->phys_addr = mem->minimum;

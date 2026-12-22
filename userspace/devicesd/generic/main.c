@@ -199,7 +199,7 @@ void init_platform()
     uint32_t phys_addr = 0xff010000;
     uint32_t interrupt_base = 40;
     for (int i = 0; i < 128; ++i)
-        virtio_init_device(phys_addr + i*0x200, interrupt_base + i);
+        virtio_init_device(phys_addr + i*0x200, interrupt_base + i, false, false);
     #endif
 }
 
