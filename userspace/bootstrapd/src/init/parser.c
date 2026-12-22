@@ -163,6 +163,7 @@ const char *MATCH_PNP = "pnp";
 const char *MATCH_PCI = "pci";
 const char *MATCH_DEVICES = "devices";
 const char *MATCH_CLASS = "class";
+const char *MATCH_VIRTIO = "virtio";
 
 const char *FILTER_PCI_CLASS    = "class";
 const char *FILTER_PCI_SUBCLASS = "subclass";
@@ -366,6 +367,71 @@ static bool parse_class(yaml_parser_t *state, struct Service *service)
 
 invalid:
     print_str("Class match requires class, subclass, and interface bytes exactly once\n");
+    return false;
+}
+
+static bool parse_virtio(yaml_parser_t *state, struct Service *service)
+{
+    yaml_event_t event;
+    if (!yaml_parser_parse(state, &event))
+        return false;
+
+    bool mapping = event.type == YAML_MAPPING_START_EVENT;
+    yaml_event_delete(&event);
+    if (!mapping)
+        goto invalid;
+
+    struct MatchFilter filter = {};
+    const char *fields[] = {"device_id", "vendor_id", "version"};
+    char **values[] = {&filter.virtio_filter.device_id, &filter.virtio_filter.vendor_id,
+                       &filter.virtio_filter.version};
+    unsigned seen = 0;
+
+    while (yaml_parser_parse(state, &event)) {
+        if (event.type == YAML_MAPPING_END_EVENT) {
+            yaml_event_delete(&event);
+            if (seen == 0)
+                goto invalid;
+
+            filter.key = strdup("virtio");
+            if (!filter.key)
+                return false;
+
+            int result = 0;
+            VECTOR_PUSH_BACK_CHECKED(service->match_filters, filter, result);
+            if (result != 0)
+                free(filter.key);
+            return result == 0;
+        }
+
+        unsigned field = 0;
+        if (event.type == YAML_SCALAR_EVENT) {
+            while (field < 3 && strcmp((char *)event.data.scalar.value, fields[field]))
+                ++field;
+        } else {
+            field = 3;
+        }
+        yaml_event_delete(&event);
+        if (field == 3 || (seen & (1u << field)))
+            goto invalid;
+
+        if (!yaml_parser_parse(state, &event))
+            return false;
+        bool valid = false;
+        if (event.type == YAML_SCALAR_EVENT) {
+            const char *value = (char *)event.data.scalar.value;
+            *values[field] = strdup(value);
+            valid = *values[field] != NULL;
+        }
+        yaml_event_delete(&event);
+        if (!valid)
+            goto invalid;
+        seen |= 1u << field;
+    }
+    return false;
+
+invalid:
+    print_str("Virtio match requires device_id, vendor_id, and version once\n");
     return false;
 }
 
@@ -782,6 +848,8 @@ static bool parse_match_filter(yaml_parser_t *state, yaml_event_t *event, struct
                 cont = parse_devices(state, service);
             } else if (!strcmp((char *)new_event.data.scalar.value, MATCH_CLASS)) {
                 cont = parse_class(state, service);
+            } else if (!strcmp((char *)new_event.data.scalar.value, MATCH_VIRTIO)) {
+                cont = parse_virtio(state, service);
             } else {
                 print_str("Unknown match filter key: ");
                 print_str((char *)new_event.data.scalar.value);

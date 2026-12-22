@@ -1,7 +1,7 @@
 #include "plic.hh"
 #include <inttypes.h>
 
-#include <dtb/dtb.hh>
+#include <platform/dtb.hh>
 #include <interrupts/interrupt_handler.hh>
 #include <pmos/utility/scope_guard.hh>
 #include <kern_logger/kern_logger.hh>

@@ -37,6 +37,12 @@ struct PCIFilter {
     char *device_id;
 };
 
+struct VirtioFilter {
+    char *device_id;
+    char *vendor_id;
+    char *version;
+};
+
 struct ClassFilter {
     u8 class;
     u8 subclass;
@@ -49,6 +55,7 @@ struct MatchFilter {
         char **strings; // Get converted to ints if necessary
         struct PCIFilter pci_filter;
         struct ClassFilter class_filter;
+        struct VirtioFilter virtio_filter;
     };
 
     bool require_all;

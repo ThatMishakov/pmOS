@@ -54,8 +54,6 @@
 #include <pmos/pmbus_helper.h>
 #include <ioapic/ints_override.h>
 
-void init_acpi();
-
 extern pmos_port_t main_port;
 extern struct pmos_msgloop_data main_msgloop_data;
 extern struct pmbus_helper *pmbus_helper;
@@ -127,59 +125,6 @@ void acpi_map_release_exact(void *virt, size_t size)
     unmap_phys(p->next->virt, p->next->size_bytes);
     free(p->next);
     p->next = temp;
-}
-
-static const char *loader_port_name = "/pmos/loader";
-
-void request_acpi_tables()
-{
-    IPC_ACPI_Request_RSDT request = {IPC_ACPI_Request_RSDT_NUM, 0};
-
-    auto loader_right = get_right_by_name(loader_port_name, strlen(loader_port_name), 0);
-    if (loader_right.result != SUCCESS) {
-        printf("Warning: Could not get loader right. Error %li\n", loader_right.result);
-        return;
-    }
-
-    result_t result = send_message_right(loader_right.right, configuration_port, (char *)&request,
-                                         sizeof(request), NULL, SEND_MESSAGE_DELETE_RIGHT)
-                          .result;
-    if (result != SUCCESS) {
-        printf("Warning: Could not send message to get the RSDT\n");
-        return;
-    }
-
-    Message_Descriptor desc = {};
-    unsigned char *message  = NULL;
-    result                  = get_message(&desc, &message, configuration_port, NULL, NULL);
-
-    if (result != SUCCESS) {
-        printf("Warning: Could not get message\n");
-        return;
-    }
-
-    if (desc.size < sizeof(IPC_ACPI_RSDT_Reply)) {
-        printf("Warning: Received message which is too small\n");
-        free(message);
-        return;
-    }
-
-    IPC_ACPI_RSDT_Reply *reply = (IPC_ACPI_RSDT_Reply *)message;
-
-    if (reply->type != IPC_ACPI_RSDT_Reply_NUM) {
-        printf("Warning: Received unexepcted message type\n");
-        free(message);
-        return;
-    }
-
-    if (reply->result != 0) {
-        printf("Warning: Did not get RSDT table: %i\n", reply->result);
-    } else {
-        rsdp_desc = reply->descriptor;
-        have_rsdp = true;
-        printf("RSDT table found at 0x%" PRIu64 "\n", rsdp_desc);
-    }
-    free(message);
 }
 
 void acpi_pci_init();
@@ -607,21 +552,32 @@ void acpi_bus_enumerate()
                                    UACPI_OBJECT_DEVICE_BIT, UACPI_MAX_DEPTH_ANY, UACPI_NULL);
 }
 
-void init_acpi()
+extern pmos_right_t platform_right;
+
+bool init_acpi()
 {
     printf("Info: Initializing ACPI...\n");
 
-    request_acpi_tables();
+    struct pmos_platform_acpi desc = {};
+    auto result = get_platform_resource(platform_right, PLATFORM_TYPE_ACPI, PLATFORM_INDEX_DESCRIPTION, &desc, sizeof(desc));
+    if (result < 0) {
+        fprintf(stderr, "Error: Failed to get ACPI description from platform: %i (%s)\n", (int)result, strerror(-result));
+        return false;
+    }
+
+    rsdp_desc = desc.rsdp;
+    have_rsdp = true;
 
     int i = acpi_init();
     if (i != 0) {
         printf("Warning: Could not initialize uACPI\n");
-        return;
+        return false;
     }
 
     // init_pci();
 
     printf("Walked ACPI tables! ACPI revision: %i\n", acpi_revision);
+    return true;
 }
 
 struct ACPIDevice {
@@ -642,9 +598,9 @@ void acpi_register_callback(int result, uint64_t sequence_number, void *ctx, str
 {
     struct ACPIDevice *device = ctx;
     if (result < 0) {
-        fprintf(stderr, "Failed to publish ACPI device: %i (%s)\n", result, strerror(-result));
+        fprintf(stderr, "devicesd: Failed to publish ACPI device: %i (%s)\n", result, strerror(-result));
     } else {
-        printf("Published %s! Sequence ID: %" PRIu64 "\n", device->path, sequence_number);
+        printf("devicesd: Published ACPI device %s, sequence: %" PRIu64 "\n", device->path, sequence_number);
     }
 }
 
@@ -1005,6 +961,7 @@ static int acpi_callback(Message_Descriptor *desc, void *msg_buff, pmos_right_t 
 
         get_acpi_resources(device, msg_buff, desc->size, reply_right);
     }
+        break;
     default:
         fprintf(stderr, "Received message with unknown type %i for ACPI device %s\n", msg->type,
                 device->path);

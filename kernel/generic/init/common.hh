@@ -33,6 +33,7 @@ struct boot_module {
 extern pmos::containers::vector<boot_module> modules;
 
 klib::unique_ptr<load_tag_generic> construct_load_tag_for_modules(kernel::proc::TaskGroup *group);
+klib::unique_ptr<load_tag_generic> construct_load_tag_platform(kernel::proc::TaskGroup *group);
 
 void early_detect_cpu_features();
 

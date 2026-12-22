@@ -47,6 +47,7 @@ public:
         Unknown,
         PCI,
         ACPI,
+        Virtio,
     };
 
     pmos::async::task<DeviceType> get_device_type();

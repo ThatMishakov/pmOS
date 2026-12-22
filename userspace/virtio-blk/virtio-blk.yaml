@@ -7,3 +7,6 @@ services:
     pci:
       vendor_id: 0x1af4
       device_id: 0x1042
+    virtio:
+      device_id: 2
+      version: 2

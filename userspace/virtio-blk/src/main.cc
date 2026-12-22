@@ -9,6 +9,7 @@
 #include <cassert>
 #include <sys/mman.h>
 #include <pmos/utility/scope_guard.hh>
+#include <cstring>
 
 #include "virtio.hh"
 

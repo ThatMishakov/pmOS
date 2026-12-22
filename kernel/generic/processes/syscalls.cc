@@ -58,6 +58,7 @@
 #include <sched/timers.hh>
 #include <pmos/memory.h>
 #include <pmos/ports.h>
+#include <init/common.hh>
 
 #if defined(__x86_64__) || defined(__i386__)
     #include <segments.hh>
@@ -76,7 +77,7 @@ extern void deactivate_page_table();
 namespace kernel::proc::syscalls
 {
 
-std::array<const char *, 74> syscall_names = {
+std::array<const char *, 75> syscall_names = {
     "SYSCALL EXIT",
     "SYSCALL GET TASK ID",
     "SYSCALL CREATE PROCESS",
@@ -155,6 +156,7 @@ std::array<const char *, 74> syscall_names = {
     "SYSCALL RIGHT FOR TASK GROUP",
     "SYSCALL TERMINATE PROCESS",
     "SYSCALL SELECT MESSAGE",
+    "SYSCALL GET PLATFORM RESOURCE",
 };
 
 const char *syscall_name(unsigned id)
@@ -167,7 +169,7 @@ const char *syscall_name(unsigned id)
 
 using syscall_function = void (*)(TaskDescriptor *task);
 
-std::array<syscall_function, 74> syscall_table = {
+std::array<syscall_function, 75> syscall_table = {
     syscall_exit,
     syscall_get_task_id,
     syscall_create_process,
@@ -246,6 +248,7 @@ std::array<syscall_function, 74> syscall_table = {
     syscall_right_for_task_group,
     syscall_terminate_process,
     syscall_select_message,
+    syscall_get_platform_resource,
 };
 
 void syscall_handler()
@@ -3310,6 +3313,84 @@ void syscall_terminate_process(TaskDescriptor *task)
     // }
 
     syscall_error(task) = process->atomic_terminate(return_value);
+}
+
+void syscall_get_platform_resource(TaskDescriptor *task)
+{
+    auto right_id = syscall_arg64(task, 0);
+    auto type = syscall_arg(task, 1, 1);
+    auto index = syscall_arg(task, 2, 1);
+    
+    ulong args[2];
+    auto result = syscall_args_checked(task, 3, 1, 2, args);
+    if (!result.success()) {
+        syscall_error(task) = result.result;
+        return;
+    }
+    if (!result.val)
+        return;
+
+    auto [ptr, size] = args;
+
+    auto group = task->get_rights_namespace();
+    if (!group) {
+        syscall_error(task) = -ESRCH;
+        return;
+    }
+
+    auto right = group->atomic_get_right(right_id);
+    if (!right) {
+        syscall_error(task) = -ESRCH;
+        return;
+    }
+
+    if (!right->atomic_alive()) {
+        syscall_error(task) = -ENOENT;
+        return;
+    }
+
+    if (right->type() != RightType::Platform) {
+        syscall_error(task) = -EPERM;
+        return;
+    }
+
+    switch (type) {
+    #if defined(ENABLE_ACPI)
+    case PLATFORM_TYPE_ACPI: {
+        if (index != PLATFORM_INDEX_DESCRIPTION) {
+            syscall_error(task) = -ENOSYS;
+            return;
+        }
+
+        if (rsdp == RSDP_INITIALIZER) {
+            syscall_error(task) = -ENOENT;
+            return;
+        }
+
+        pmos_platform_acpi r = {
+            .rsdp = rsdp,
+        };
+
+        auto rsize = std::min(sizeof(r), size);
+        auto result = copy_to_user((const char *)&r, (char *)ptr, rsize);
+        if (!result.success()) {
+            syscall_error(task) = result.result;
+            return;
+        }
+        if (!result.val)
+            return;
+        
+        syscall_return(task) = size;
+    }
+        break;
+    #endif // defined(ENABLE_ACPI)
+    default:
+        (void)index;
+        (void)ptr;
+        (void)size;
+        syscall_error(task) = -ENOSYS;
+        return;
+    }
 }
 
 unsigned syscall_number(TaskDescriptor *task) { return call_flags(task) & 0xFF; }

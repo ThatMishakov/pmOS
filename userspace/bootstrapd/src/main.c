@@ -213,6 +213,8 @@ struct fdt_descriptor {
     uint32_t mem_object_size;
 } fdt_desc = {};
 
+pmos_right_t platform_right = INVALID_RIGHT;
+
 void init_misc()
 {
     do {
@@ -259,6 +261,15 @@ void init_misc()
         fdt_desc = (struct fdt_descriptor) {.memory_object   = tr->fdt_memory_object,
                                             .start_offset    = tr->start_offset,
                                             .mem_object_size = tr->mem_object_size};
+    } while (0);
+
+    do {
+        struct load_tag_platform *tr = (struct load_tag_platform *)get_load_tag(
+            LOAD_TAG_PLATFORM, load_data_kernel);
+        if (tr == NULL)
+            continue;
+
+        platform_right = tr->platform_right_id;
     } while (0);
 }
 
