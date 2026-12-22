@@ -561,7 +561,7 @@ bool init_acpi()
     struct pmos_platform_acpi desc = {};
     auto result = get_platform_resource(platform_right, PLATFORM_TYPE_ACPI, PLATFORM_INDEX_DESCRIPTION, &desc, sizeof(desc));
     if (result < 0) {
-        fprintf(stderr, "Error: Failed to get ACPI description from platform: %i (%s)\n", result, strerror(-result));
+        fprintf(stderr, "Error: Failed to get ACPI description from platform: %i (%s)\n", (int)result, strerror(-result));
         return false;
     }
 
@@ -598,9 +598,9 @@ void acpi_register_callback(int result, uint64_t sequence_number, void *ctx, str
 {
     struct ACPIDevice *device = ctx;
     if (result < 0) {
-        fprintf(stderr, "Failed to publish ACPI device: %i (%s)\n", result, strerror(-result));
+        fprintf(stderr, "devicesd: Failed to publish ACPI device: %i (%s)\n", result, strerror(-result));
     } else {
-        printf("Published %s! Sequence ID: %" PRIu64 "\n", device->path, sequence_number);
+        printf("devicesd: Published ACPI device %s, sequence: %" PRIu64 "\n", device->path, sequence_number);
     }
 }
 

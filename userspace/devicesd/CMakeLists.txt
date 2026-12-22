@@ -17,7 +17,7 @@ add_executable(devicesd ${GENERIC_SRC} ${PLATFORM_SRC})
 set_property(TARGET devicesd PROPERTY C_STANDARD 23)
 set_property(TARGET devicesd PROPERTY CXX_STANDARD 23)
 
-target_include_directories(devicesd PRIVATE "include")
+target_include_directories(devicesd PRIVATE "generic" "arch/${TARGET_ARCH}")
 
 include(${CMAKE_SOURCE_DIR}/uACPI/uacpi.cmake)
 

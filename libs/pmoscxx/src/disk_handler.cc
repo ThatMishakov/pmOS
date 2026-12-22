@@ -2,6 +2,7 @@
 #include <pmos/ipc/bus_object.hh>
 #include <cstdlib>
 #include <iostream>
+#include <cstring>
 
 namespace {
 

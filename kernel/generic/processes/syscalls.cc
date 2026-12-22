@@ -3332,7 +3332,6 @@ void syscall_get_platform_resource(TaskDescriptor *task)
 
     auto [ptr, size] = args;
 
-    serial_logger.printf("syscall_get_platform_resource right_id %li type %li index %li ptr %lx size %lx\n", right_id, type, index, ptr, size);
     auto group = task->get_rights_namespace();
     if (!group) {
         syscall_error(task) = -ESRCH;

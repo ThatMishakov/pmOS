@@ -667,9 +667,9 @@ void pci_register_callback(int status, uint64_t sequence_number, void *ctx, stru
 {
     struct PCIDevice *d = ctx;
     if (status < 0) {
-        printf("Failed to register PCI device %x:%x:%x.%x, error: %i\n", d->group, d->bus, d->device, d->function, status);
+        printf("devicesd: Failed to register PCI device %x:%x:%x.%x, error: %i\n", d->group, d->bus, d->device, d->function, status);
     } else {
-        printf("Published PCI device %x:%x:%x.%x, sequence: %" PRIu64 "\n", d->group, d->bus, d->device, d->function, sequence_number);
+        printf("devicesd: Published PCI device %x:%x:%x.%x, sequence: %" PRIu64 "\n", d->group, d->bus, d->device, d->function, sequence_number);
     }
 }
 

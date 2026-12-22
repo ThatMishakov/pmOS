@@ -46,6 +46,7 @@
 #include <timers/hpet.h>
 #include <timers/timers.h>
 #include <pmos/pmbus_helper.h>
+#include <virtio/virtio.h>
 
 char *exec = NULL;
 
@@ -188,6 +189,20 @@ static void parse_args(int argc, char **argv)
     }
 }
 
+void init_platform()
+{
+    if (init_acpi())
+        return;
+
+    #ifdef __m68k__
+    // TODO!
+    uint32_t phys_addr = 0xff010000;
+    uint32_t interrupt_base = 40;
+    for (int i = 0; i < 128; ++i)
+        virtio_init_device(phys_addr + i*0x200, interrupt_base + i);
+    #endif
+}
+
 int main(int argc, char **argv)
 {
     printf("Hello from devicesd!. My PID: %lx\n", get_task_id());
@@ -230,9 +245,10 @@ int main(int argc, char **argv)
         return 0;
     }
 
+    init_platform();
+
 
     init_dtb();
-    init_acpi();
     init_serial();
     publish_finalize();
 

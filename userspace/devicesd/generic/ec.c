@@ -491,6 +491,7 @@ static int match_ec_pnp(uacpi_namespace_node *node,
     return UACPI_ITERATION_DECISION_CONTINUE;
 }
 
+#include <acpi.h>
 static const char *const ec_ids[] = {
     "PNP0C09",
     NULL,
