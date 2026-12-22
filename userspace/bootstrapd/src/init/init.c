@@ -237,6 +237,66 @@ error:
     return NULL;
 }
 
+void *construct_virtio_filter(struct VirtioFilter f)
+{
+    pmos_bus_filter_conjunction *c = pmos_bus_filter_conjunction_create();
+    if (!c)
+        return NULL;
+
+    pmos_bus_filter_equals *e = pmos_bus_filter_equals_create("device_type", "virtio-mmio");
+    if (!e) {
+        print_str("Failed to create virtio device filter\n");
+        goto error;
+    }
+    if (pmos_bus_filter_conjunction_add(c, e) != 0) {
+        print_str("Failed to add value to the conjunction\n");
+        pmos_bus_filter_free(e);
+        goto error;
+    }
+
+    if (f.device_id) {
+        e = pmos_bus_filter_equals_create("virtio_device_id", f.device_id);
+        if (!e) {
+            print_str("Failed to create virtio device filter\n");
+            goto error;
+        }
+        if (pmos_bus_filter_conjunction_add(c, e) != 0) {
+            print_str("Failed to add value to the conjunction\n");
+            pmos_bus_filter_free(e);
+            goto error;
+        }
+    }
+    if (f.vendor_id) {
+        e = pmos_bus_filter_equals_create("virtio_vendor_id", f.vendor_id);
+        if (!e) {
+            print_str("Failed to create virtio device filter\n");
+            goto error;
+        }
+        if (pmos_bus_filter_conjunction_add(c, e) != 0) {
+            print_str("Failed to add value to the conjunction\n");
+            pmos_bus_filter_free(e);
+            goto error;
+        }
+    }
+    if (f.version) {
+        e = pmos_bus_filter_equals_create("virtio_version", f.version);
+        if (!e) {
+            print_str("Failed to create virtio device filter\n");
+            goto error;
+        }
+        if (pmos_bus_filter_conjunction_add(c, e) != 0) {
+            print_str("Failed to add value to the conjunction\n");
+            pmos_bus_filter_free(e);
+            goto error;
+        }
+    }
+
+    return c;
+error:
+    pmos_bus_filter_conjunction_free(c);
+    return NULL;
+}
+
 void *construct_devices_filter(char **strings)
 {
     if (!strings || !strings[0])
@@ -339,6 +399,20 @@ void *construct_filter(struct Service *service)
         } else if (!strcmp(f->key, "class")) {
             if (add_class_filters(d, f->class_filter) != 0) {
                 print_str("Failed to add class filter to disjunction\n");
+                goto error;
+            }
+        } else if (!strcmp(f->key, "virtio")) {
+            void *a = construct_virtio_filter(f->virtio_filter);
+            if (!a) {
+                print_str("Virtio filter error (NULL) for service ");
+                print_str(service->name);
+                print_str("\n");
+                continue;
+            }
+
+            if (pmos_bus_filter_disjunction_add(d, a) < 0) {
+                print_str("Failed to add virtio filter to disjunction\n");
+                pmos_bus_filter_free(a);
                 goto error;
             }
         } else {

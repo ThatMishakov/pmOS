@@ -174,6 +174,8 @@ pmos::async::task<DeviceHandler::DeviceType> DeviceHandler::get_device_type()
         co_return DeviceType::PCI;
     case IPC_DEVICE_TYPE_ACPI:
         co_return DeviceType::ACPI;
+    case IPC_DEVICE_TYPE_VIRTIO:
+        co_return DeviceType::Virtio;
     default:
         co_return DeviceType::Unknown;
     };

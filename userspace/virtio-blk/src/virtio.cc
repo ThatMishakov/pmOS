@@ -48,6 +48,33 @@ struct virtio_pci_common_cfg {
 
 namespace {
 
+void *virtio_mmio = nullptr;
+
+struct MMIOAccessor: public Accessor {
+    MMIOAccessor() = default;
+
+    void *virt_addr {};
+    MMIOAccessor(void *addr): virt_addr(addr) {}
+    uint8_t read8(unsigned offset) override {
+        return mmio_readb(reinterpret_cast<uint8_t *>(virt_addr) + offset);
+    }
+    uint16_t read16(unsigned offset) override {
+        return mmio_readh(reinterpret_cast<uint16_t *>(virt_addr) + offset/2);
+    }
+    uint32_t read32(unsigned offset) override {
+        return mmio_readl(reinterpret_cast<uint32_t *>(virt_addr) + offset/4);
+    }
+    void write8(unsigned offset, uint8_t value) override {
+        mmio_writeb(reinterpret_cast<uint8_t *>(virt_addr) + offset, value);
+    }
+    void write16(unsigned offset, uint16_t value) override {
+        mmio_writeh(reinterpret_cast<uint16_t *>(virt_addr) + offset/2, value);
+    }
+    void write32(unsigned offset, uint32_t value) override {
+        mmio_writel(reinterpret_cast<uint32_t *>(virt_addr) + offset/4, value);
+    }
+};
+
 std::vector<Virtqueue *> virtqueues;
 
 std::pair<uint32_t, uint32_t> split_le(uint64_t value)
@@ -215,6 +242,47 @@ pmos::async::task<bool> init_pci()
     co_return true;
 }
 
+pmos::async::task<bool> init_virtio_mmio()
+{
+    std::cout << "virtio: Initializing MMIO virtio controller..." << std::endl;
+
+    auto resource = co_await virtio_controller->get_resource(pmos::DeviceHandler::GenericResource{}, 0, {}, pmos::DeviceHandler::ResourceType::Memory);
+    if (resource.type != pmos::DeviceHandler::ResourceType::Memory) {
+        std::cout << "virtio: Failed to get MMIO resource for virtio device!" << std::endl;
+        co_return false;
+    }
+
+    const uint64_t page_size = getpagesize();
+    const auto addr_aligned = resource.base & ~(page_size - 1);
+    constexpr size_t virtio_mmio_size = 0x200; // 512 bytes
+    const auto size_aligned = (virtio_mmio_size + page_size - 1) & ~(page_size - 1);
+
+    auto mem_req = create_phys_map_region(0, nullptr, size_aligned, PROT_READ | PROT_WRITE, addr_aligned);
+    if (mem_req.result != SUCCESS) {
+        std::cout << "virtio: Failed to map MMIO region for virtio device!" << std::endl;
+        co_return false;
+    }
+
+    virtio_mmio = static_cast<uint32_t *>(mem_req.virt_addr);
+
+    auto magic = mmio_readl(static_cast<uint32_t *>(virtio_mmio) + 0x00 / 4);
+    if (convert_le(magic) != 0x74726976) {
+        std::cout << "virtio: Invalid magic value for MMIO virtio device!" << std::endl;
+        co_return false;
+    }
+
+    // Reset the device
+    mmio_writeb(static_cast<uint8_t *>(virtio_mmio) + 0x14, 0);
+
+    // ACKNOWLEDGE
+    mmio_writeb(static_cast<uint8_t *>(virtio_mmio) + 0x14, ACKNOWLEDGE);
+
+    // DRIVER
+    mmio_writeb(static_cast<uint8_t *>(virtio_mmio) + 0x14, ACKNOWLEDGE | DRIVER);
+
+    co_return true;
+}
+
 uint32_t pci_get_features(uint32_t index)
 {
     virtio_common->write32(0x00, convert_le(index));
@@ -268,6 +336,10 @@ void pci_queue_set_device(uint64_t addr)
     virtio_common->write32(0x30, low);
     virtio_common->write32(0x34, high);
 }
+void pci_queue_set_size(uint16_t size)
+{
+    virtio_common->write16(0x18, convert_le(size));
+}
 uint16_t pci_queue_notify_offset()
 {
     return convert_le(virtio_common->read16(0x1e));
@@ -281,41 +353,143 @@ void pci_queue_set_enable(uint16_t enable)
     virtio_common->write16(0x1c, convert_le(enable));
 }
 
+uint32_t mmio_get_features(uint32_t index)
+{
+    assert(virtio_mmio);
+    mmio_writel(static_cast<uint32_t *>(virtio_mmio) + 0x14 / 4, convert_le(index));
+    auto features = mmio_readl(static_cast<uint32_t *>(virtio_mmio) + 0x10 / 4);
+    return convert_le(features);
+}
+void mmio_set_driver_features(uint32_t index, uint32_t value)
+{
+    assert(virtio_mmio);
+    mmio_writel(static_cast<uint32_t *>(virtio_mmio) + 0x24 / 4, convert_le(index));
+    mmio_writel(static_cast<uint32_t *>(virtio_mmio) + 0x20 / 4, convert_le(value));
+}
+uint32_t mmio_driver_get_features(uint32_t index)
+{
+    assert(virtio_mmio);
+    mmio_writel(static_cast<uint32_t *>(virtio_mmio) + 0x24 / 4, convert_le(index));
+    auto features = mmio_readl(static_cast<uint32_t *>(virtio_mmio) + 0x20 / 4);
+    return convert_le(features);
+}
+uint8_t mmio_config_generation()
+{
+    assert(virtio_mmio);
+    return mmio_readb(static_cast<uint8_t *>(virtio_mmio) + 0xfc);
+}
+void mmio_queue_select(uint16_t index)
+{
+    assert(virtio_mmio);
+    mmio_writel(static_cast<uint32_t *>(virtio_mmio) + 0x30 / 4, convert_le(index));
+}
+uint16_t mmio_num_virtqueues()
+{
+    assert(virtio_mmio);
+    // Virtio-MMIO does not provide a global queue count.  Queue 0 must exist
+    // for the current virtio-blk implementation.
+    mmio_queue_select(0);
+    auto max_size = mmio_readl(static_cast<uint32_t *>(virtio_mmio) + 0x34 / 4);
+    return convert_le(max_size) ? 1 : 0;
+}
+uint16_t mmio_queue_size()
+{
+    assert(virtio_mmio);
+    auto size = mmio_readl(static_cast<uint32_t *>(virtio_mmio) + 0x34 / 4);
+    return convert_le(static_cast<uint16_t>(size));
+}
+void mmio_queue_set_desc(uint64_t addr)
+{
+    assert(virtio_mmio);
+    auto [low, high] = split_le(addr);
+    mmio_writel(static_cast<uint32_t *>(virtio_mmio) + 0x80 / 4, low);
+    mmio_writel(static_cast<uint32_t *>(virtio_mmio) + 0x84 / 4, high);
+}
+void mmio_queue_set_driver(uint64_t addr)
+{
+    assert(virtio_mmio);
+    auto [low, high] = split_le(addr);
+    mmio_writel(static_cast<uint32_t *>(virtio_mmio) + 0x90 / 4, low);
+    mmio_writel(static_cast<uint32_t *>(virtio_mmio) + 0x94 / 4, high);
+}
+void mmio_queue_set_device(uint64_t addr)
+{
+    assert(virtio_mmio);
+    auto [low, high] = split_le(addr);
+    mmio_writel(static_cast<uint32_t *>(virtio_mmio) + 0xa0 / 4, low);
+    mmio_writel(static_cast<uint32_t *>(virtio_mmio) + 0xa4 / 4, high);
+}
+void mmio_queue_set_size(uint16_t size)
+{
+    mmio_writel(static_cast<uint32_t *>(virtio_mmio) + 0x38 / 4, convert_le(size));
+}
+uint16_t mmio_queue_notify_offset()
+{
+    return 0; // Not applicable for MMIO
+}
+void mmio_notify_queue(uint16_t notify_off, uint16_t queue_index)
+{
+    assert(virtio_mmio);
+    (void)notify_off; // Not applicable for MMIO
+    mmio_writel(static_cast<uint32_t *>(virtio_mmio) + 0x50 / 4, convert_le(queue_index));
+}
+void mmio_queue_set_enable(uint16_t enable)
+{
+    assert(virtio_mmio);
+    mmio_writel(static_cast<uint32_t *>(virtio_mmio) + 0x44 / 4, convert_le(enable));
+}
+
 uint16_t num_virtqueues()
 {
-    return pci_num_virtqueues();
+    return virtio_mmio ? mmio_num_virtqueues() : pci_num_virtqueues();
 }
 void queue_select(uint16_t index)
 {
-    pci_queue_select(index);
+    virtio_mmio ? mmio_queue_select(index) : pci_queue_select(index);
 }
 uint16_t queue_size()
 {
-    return pci_queue_size();
+    return virtio_mmio ? mmio_queue_size() : pci_queue_size();
 }
 void queue_set_desc(uint64_t addr)
 {
-    pci_queue_set_desc(addr);
+    virtio_mmio ? (void)mmio_queue_set_desc(addr) : pci_queue_set_desc(addr);
 }
 void queue_set_driver(uint64_t addr)
 {
-    pci_queue_set_driver(addr);
+    virtio_mmio ? (void)mmio_queue_set_driver(addr) : pci_queue_set_driver(addr);
 }
 void queue_set_device(uint64_t addr)
 {
-    pci_queue_set_device(addr);
+    virtio_mmio ? (void)mmio_queue_set_device(addr) : pci_queue_set_device(addr);
+}
+void queue_set_size(uint16_t size)
+{
+    virtio_mmio ? (void)mmio_queue_set_size(size) : pci_queue_set_size(size);
 }
 uint16_t queue_notify_offset()
 {
-    return pci_queue_notify_offset();
+    return virtio_mmio ? mmio_queue_notify_offset() : pci_queue_notify_offset();
 }
 void notify_queue(uint16_t notify_off, uint16_t queue_index)
 {
-    pci_notify_queue(notify_off, queue_index);
+    virtio_mmio ? (void)mmio_notify_queue(notify_off, queue_index) : pci_notify_queue(notify_off, queue_index);
 }
 void queue_enable()
 {
-    pci_queue_set_enable(1);
+    virtio_mmio ? (void)mmio_queue_set_enable(1) : pci_queue_set_enable(1);
+}
+uint32_t get_status()
+{
+    return virtio_mmio ? mmio_readl(static_cast<uint32_t *>(virtio_mmio) + 0x70/4) : virtio_common->read8(0x14);
+}
+void set_status(uint8_t status)
+{
+    if (virtio_mmio) {
+        mmio_writel(static_cast<uint32_t *>(virtio_mmio) + 0x70/4, status);
+    } else {
+        virtio_common->write8(0x14, status);
+    }
 }
 
 uint16_t num_queues = 0;
@@ -337,7 +511,13 @@ pmos::async::detached_task handle_interrupts(pmos::ReceiveRight int_right)
         auto request = (IPC_Generic_Msg *)msg->data.data();
         switch (request->type) {
         case IPC_Kernel_Interrupt_NUM: {
-            auto status = virtio_isr->read8(0);
+            uint32_t status = 0;
+            if (virtio_mmio) {
+                status = convert_le(mmio_readl(static_cast<uint32_t *>(virtio_mmio) + 0x60 / 4));
+                mmio_writel(static_cast<uint32_t *>(virtio_mmio) + 0x64 / 4, convert_le(status));
+            } else {
+                status = virtio_isr->read8(0);
+            }
             pmos::complete_interrupt(int_right);
 
             if (status & 0x1) {
@@ -370,6 +550,9 @@ pmos::async::task<bool> pmos::virtio_init(pmos::DeviceHandler *handler, pmos::Po
     case DeviceHandler::DeviceType::PCI:
         result = co_await init_pci();
         break;
+    case DeviceHandler::DeviceType::Virtio:
+        result = co_await init_virtio_mmio();
+        break;
     default:
         std::cout << "virtio: Unsupported device type!" << std::endl;
         result = false;
@@ -385,8 +568,15 @@ pmos::async::task<bool> pmos::virtio_init(pmos::DeviceHandler *handler, pmos::Po
     co_return true;
 }
 
+MMIOAccessor mmio_accessor;
+
 Accessor *pmos::device_cfg()
 {
+    if (virtio_mmio) {
+        mmio_accessor.virt_addr = static_cast<char *>(virtio_mmio) + 0x100;;
+        return &mmio_accessor;
+    }
+
     return virtio_device_cfg.get();
 }
 
@@ -394,19 +584,27 @@ constexpr uint32_t VIRTIO_F_VERSION_1 = 1 << 0;
 
 uint32_t pmos::device_features(uint32_t index)
 {
-    return pci_get_features(index);
+    return virtio_mmio ? mmio_get_features(index) : pci_get_features(index);
 }
 uint32_t pmos::driver_get_features(uint32_t index)
 {
-    return pci_driver_get_features(index);
+    return virtio_mmio ? mmio_driver_get_features(index) : pci_driver_get_features(index);
 }
 void pmos::driver_set_features(uint32_t index, uint32_t value)
 {
-    pci_set_driver_features(index, value);
+    if (virtio_mmio) {
+        mmio_set_driver_features(index, value);
+    } else {
+        pci_set_driver_features(index, value);
+    }
 }
 uint8_t pmos::config_generation()
 {
-    return pci_config_generation();
+    if (virtio_mmio) {
+        return mmio_config_generation();
+    } else {
+        return pci_config_generation();
+    }
 }
 
 bool pmos::negotiate_features()
@@ -421,16 +619,16 @@ bool pmos::negotiate_features()
 
     auto driver_features = driver_get_features(1);
     driver_features |= VIRTIO_F_VERSION_1;
-    pci_set_driver_features(1, driver_features);
+    driver_set_features(1, driver_features);
 
-    auto status = virtio_common->read8(0x14);
+    auto status = get_status();
     if (status & DEVICE_NEEDS_RESET) {
         std::cout << "virtio: DEVICE_NEEDS_RESET!" << std::endl;
         return false;
     }
 
-    virtio_common->write8(0x14, status | FEATURES_OK);
-    status = virtio_common->read8(0x14);
+    set_status(status | FEATURES_OK);
+    status = get_status();
     if (!(status & FEATURES_OK)) {
         std::cout << "virtio: Device rejected the features" << std::endl;
         return false;
@@ -514,6 +712,7 @@ Virtqueue *Virtqueue::create(uint16_t size)
     queue_set_desc(desc_phys.phys_addr);
     queue_set_driver(avail_phys.phys_addr);
     queue_set_device(used_phys.phys_addr);
+    queue_set_size(wanted_size);
 
     queue->descr_table = desc_virt;
     queue->available_ring = avail_virt;
@@ -540,14 +739,14 @@ Virtqueue *Virtqueue::create(uint16_t size)
 
 bool pmos::finish_init()
 {
-    auto status = virtio_common->read8(0x14);
+    auto status = get_status();
     if (status & DEVICE_NEEDS_RESET) {
         std::cout << "virtio: DEVICE_NEEDS_RESET!" << std::endl;
         return false;
     }
 
-    virtio_common->write8(0x14, status | DRIVER_OK);
-    status = virtio_common->read8(0x14);
+    set_status(status | DRIVER_OK);
+    status = get_status();
     if (status & DEVICE_NEEDS_RESET) {
         std::cout << "virtio: DEVICE_NEEDS_RESET!" << std::endl;
         return false;
