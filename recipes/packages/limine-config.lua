@@ -1,9 +1,8 @@
-return Package {
+return BasePackage {
     name = "limine-config",
     version = "1",
     revision = 2,
     source = RequireSource("scripts"),
-    env = { PMOS_KERNEL_ARCH = c.kernel_arch },
     dependencies = {  },
     build = [=[
 CONFIG_FILE="limine.conf"

@@ -3,7 +3,7 @@ local package = MesonPackage {
     version = "0.0.1",
     revision = 1,
     source = RequireSource("mlibc"),
-    dependencies = {
+    dependencies = flatten_deps({
         "build-essential",
         "meson",
         "ninja-build",
@@ -12,7 +12,7 @@ local package = MesonPackage {
         RequirePackage("frigg"),
         RequirePackage("libsmarter"),
         Toolchain(),
-    },
+    }),
     runtime_dependencies = { RequirePackage("mlibc-headers") },
     configure = [=[
 CFLAGS="$TARGET_CFLAGS" \

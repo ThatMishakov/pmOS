@@ -1,4 +1,4 @@
-return Package {
+return BasePackage {
     name = "frigg",
     version = "b9ce1199489f25add06d66c5cc355e2c17dbe027",
     revision = 1,

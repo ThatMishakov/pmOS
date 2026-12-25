@@ -1,8 +1,8 @@
-return Package {
+return BasePackage {
     name = "libstdc++",
     version = "16",
     revision = 1,
-    source = RequirePackage("gcc").source,
+    source = RequireSource("gcc"),
     dependencies = {
         "gcc",
         "build-essential",

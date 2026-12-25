@@ -1,4 +1,4 @@
-return Package {
+return BasePackage {
     name = "limine-disk-image",
     version = "1",
     revision = 4,
@@ -11,7 +11,7 @@ return Package {
         RequirePackage("limine-config"),
         RequirePackage("kernel"),
         RequirePackage("bootstrapd"),
-        c.services(),
+        Services(),
         RequirePackage("bash"),
         RequirePackage("ncurses"),
         RequirePackage("coreutils"),

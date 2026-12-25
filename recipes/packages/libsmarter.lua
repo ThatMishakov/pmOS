@@ -1,4 +1,4 @@
-return Package {
+return BasePackage {
     name = "libsmarter",
     version = "810746abbf03db3d95e49754a137d4417e216832",
     revision = 1,

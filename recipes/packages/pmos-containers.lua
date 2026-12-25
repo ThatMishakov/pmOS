@@ -1,4 +1,4 @@
-return Package {
+return BasePackage {
     name = "pmos-containers",
     version = "0.0.1",
     revision = 1,

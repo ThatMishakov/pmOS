@@ -1,4 +1,4 @@
-return Package {
+return BasePackage {
     name = "initrd",
     version = "1",
     revision = 1,
@@ -7,7 +7,7 @@ return Package {
         "zstd",
         RequirePackage("manifest-file"),
         RequirePackage("bootstrapd"),
-        c.services(),
+        Services(),
     },
     build = [=[
 SYSROOT="$SYSROOT_DIR" \

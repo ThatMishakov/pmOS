@@ -1,4 +1,4 @@
-return Package {
+return BasePackage {
     name = "hyper-disk-image",
     version = "1",
     revision = 2,
@@ -11,7 +11,7 @@ return Package {
         RequirePackage("hyper-config"),
         RequirePackage("kernel"),
         RequirePackage("bootstrapd"),
-        c.services(),
+        Services(),
         RequirePackage("bash"),
         RequirePackage("ncurses"),
         RequirePackage("coreutils"),

@@ -1,4 +1,4 @@
-return Package {
+return BasePackage {
     name = "grub-config",
     version = "1",
     revision = 2,

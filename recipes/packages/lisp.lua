@@ -1,4 +1,4 @@
-return Package {
+return BasePackage {
     name = "lisp",
     version = "0",
     revision = 1,

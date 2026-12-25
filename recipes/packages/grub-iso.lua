@@ -1,4 +1,4 @@
-return Package {
+return BasePackage {
     name = "grub-iso",
     version = "1",
     revision = 2,
@@ -10,7 +10,7 @@ return Package {
         RequirePackage("grub-config"),
         RequirePackage("kernel"),
         RequirePackage("bootstrapd"),
-        c.services(),
+        Services(),
     },
     build = [=[
 SYSROOT="$SYSROOT_DIR" \

@@ -1,4 +1,4 @@
-return Package {
+return BasePackage {
     name = "pmbus",
     version = "0.0.1",
     revision = 1,
@@ -6,13 +6,13 @@ return Package {
             name = "pmbus",
             Local("userspace/pmbus"),
         },
-    dependencies = {
+    dependencies = flatten_deps({
         RequirePackage("mlibc"),
         RequirePackage("mlibc-headers"),
         RequirePackage("pmoscxx"),
         Cxx(),
         Toolchain(),
-    },
+    }),
     runtime_dependencies = {
         RequirePackage("mlibc"),
         RequirePackage("mlibc-headers"),

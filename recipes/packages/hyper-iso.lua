@@ -1,4 +1,4 @@
-return Package {
+return BasePackage {
     name = "hyper-iso",
     version = "1",
     revision = 1,
@@ -11,7 +11,7 @@ return Package {
         RequirePackage("hyper-config"),
         RequirePackage("kernel"),
         RequirePackage("bootstrapd"),
-        c.services(),
+        Services(),
         RequireTool("hyper"),
     },
     build = [=[

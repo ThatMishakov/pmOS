@@ -1,4 +1,4 @@
-return Package {
+return BasePackage {
     name = "manifest-file",
     version = "1",
     revision = 1,

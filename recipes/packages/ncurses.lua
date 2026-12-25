@@ -1,12 +1,15 @@
-return function(c)
-    return Package {
+return BasePackage {
         name = "ncurses",
         version = "6.5",
         revision = 1,
-        source = c.source("ncurses"),
+        source = Source {
+            name = "ncurses",
+            Archive("https://invisible-island.net/archives/ncurses/ncurses-6.5.tar.gz", "136d91bc269a9a5785e5f9e980bc76ab57428f604ce3e5a5a90cebc767971cc6"),
+            patches = { "recipes/ncurses/patches/0001-config.sub-add-pmos-support.patch", "recipes/ncurses/patches/0002-configure-pmos-shared-libs.patch" },
+        },
         dependencies = { "build-essential", RequirePackage("mlibc"), Cxx(), Toolchain() },
         runtime_dependencies = { RequirePackage("mlibc"), Cxx() },
-        configure = c.script([=[
+        configure = [=[
 AR="${TOOLS_PREFIX}-ar" \
 RANLIB="${TOOLS_PREFIX}-ranlib" \
 NM="${TOOLS_PREFIX}-nm" \
@@ -18,11 +21,11 @@ CPPFLAGS="-D_GNU_SOURCE" \
 ${SOURCE_DIR}/configure --build=$(uname -m)-pc-linux-gnu --host=$PMOS_ARCH-pmos --prefix=${PREFIX} --with-shared --without-normal --with-termlib --enable-pc-files --enable-widec \
 	--with-build-cc=gcc \
 	--with-build-cpp='gcc -E'
-        ]=]),
-        build = c.script([=[
+        ]=],
+        build = [=[
 make -j${PARALLELISM}
-        ]=]),
-        install = c.script([=[
+        ]=],
+        install = [=[
 # ncurses hardcodes a bare `install -s` (INSTALL_OPT_S), which would strip the
 # x86_64 target binaries with the host's native strip and fail on non-x86_64
 # hosts. Point install at the cross strip so the binaries are still stripped.
@@ -35,6 +38,5 @@ echo "INPUT(-lformw)" > ${INSTALL_DIR}${PREFIX}/lib/libform.so
 echo "INPUT(-lpanelw)" > ${INSTALL_DIR}${PREFIX}/lib/libpanel.so
 echo "INPUT(-lncursesw)" > ${INSTALL_DIR}${PREFIX}/lib/libcursesw.so
 cp ${INSTALL_DIR}${PREFIX}/lib/libncurses.so ${INSTALL_DIR}${PREFIX}/lib/libcurses.so
-        ]=]),
-    }
-end
+        ]=],
+}

@@ -2,7 +2,10 @@ return CMakePackage {
     name = "processd",
     version = "0.0.1",
     revision = 1,
-    source = c.source("userspace/processd"),
+    source = Source {
+        name = "processd",
+        Local("userspace/processd"),
+    },
     dependencies = {
         RequirePackage("mlibc"),
         RequirePackage("mlibc-headers"),

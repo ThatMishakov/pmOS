@@ -1,12 +1,15 @@
-return function(c)
-    return Package {
+return BasePackage {
+    name = "bash",
+    version = "5.3",
+    revision = 1,
+    source = Source {
         name = "bash",
-        version = "5.3",
-        revision = 1,
-        source = c.source("bash"),
-        dependencies = { "build-essential", RequirePackage("readline"), RequirePackage("mlibc"), Cxx(), Toolchain() },
-        runtime_dependencies = { RequirePackage("readline"), RequirePackage("mlibc"), Cxx() },
-        configure = c.script([=[
+        Archive("https://ftpmirror.gnu.org/gnu/bash/bash-5.3.tar.gz", "0d5cd86965f869a26cf64f4b71be7b96f90a3ba8b3d74e27e8e9d9d5550f31ba"),
+        patches = { "recipes/bash/patches/0001-support-config.sub-add-pmos.patch" },
+    },
+    dependencies = { "build-essential", RequirePackage("readline"), RequirePackage("mlibc"), Cxx(), Toolchain() },
+    runtime_dependencies = { RequirePackage("readline"), RequirePackage("mlibc"), Cxx() },
+    configure = [=[
 AR="${TOOLS_PREFIX}-ar" \
 RANLIB="${TOOLS_PREFIX}-ranlib" \
 NM="${TOOLS_PREFIX}-nm" \
@@ -19,11 +22,11 @@ CC_FOR_BUILD=gcc \
 CFLAGS_FOR_BUILD="-std=gnu17 -g" \
 bash_cv_getcwd_malloc=yes \
 ${SOURCE_DIR}/configure --build=$(uname -m)-pc-linux-gnu --host=$PMOS_ARCH-pmos --prefix=${PREFIX} --without-bash-malloc --with-installed-readline
-        ]=]),
-        build = c.script([=[
+]=],
+    build = [=[
 make -j ${PARALLELISM}
-        ]=]),
-        install = c.script([=[
+]=],
+    install = [=[
 make install DESTDIR=${INSTALL_DIR}
 
 mkdir -p ${INSTALL_DIR}/bin
@@ -31,6 +34,5 @@ pushd ${INSTALL_DIR}/bin
 ln -sv ${PREFIX}/bin/bash sh
 ln -sv ${PREFIX}/bin/bash bash
 popd
-        ]=]),
-    }
-end
+    ]=],
+}

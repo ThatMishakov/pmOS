@@ -1,4 +1,4 @@
-return Package {
+return BasePackage {
     name = "mlibc-headers",
     version = "0.0.1",
     revision = 1,

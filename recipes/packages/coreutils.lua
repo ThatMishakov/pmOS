@@ -1,4 +1,4 @@
-return Package {
+return BasePackage {
         name = "coreutils",
         version = "9.12",
         revision = 1,

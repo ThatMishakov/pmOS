@@ -1,4 +1,4 @@
-return Package {
+return BasePackage {
     name = "limine-iso",
     version = "1",
     revision = 1,
@@ -9,7 +9,7 @@ return Package {
         RequirePackage("limine-config"),
         RequirePackage("kernel"),
         RequirePackage("bootstrapd"),
-        c.services(),
+        Services(),
         RequireTool("limine"),
     },
     build = [=[

@@ -1,9 +1,8 @@
-return Package {
+return BasePackage {
     name = "hyper-config",
     version = "1",
     revision = 1,
     source = RequireSource("scripts"),
-    env = { PMOS_KERNEL_ARCH = c.kernel_arch },
     dependencies = {  },
     build = [=[
 FILE_NAME=hyper.cfg

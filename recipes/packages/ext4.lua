@@ -1,4 +1,4 @@
-return Package {
+return BasePackage {
     name = "ext4",
     version = "1.0.0",
     revision = 1,

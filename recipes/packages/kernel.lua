@@ -1,13 +1,13 @@
-if c.kernel_arch ~= chariot.target_arch then
+if kernel_arch ~= chariot.target_arch then
     -- Boot data for the ia32 image, built with a separate amd64 sysroot.
     -- Make exports this package before evaluating the compat image profile.
-    return Package {
+    return BasePackage {
         name = "kernel-x86_64",
         version = "0.0.1",
         revision = 1,
         source = Source {
             name = "kernel-x86_64",
-            Local(c.kernel_binary_dir),
+            Local("kernel"),
         },
         install = [[
 install -Dm755 "${SOURCE_DIR}/kernel" "${INSTALL_DIR}/boot/kernel"

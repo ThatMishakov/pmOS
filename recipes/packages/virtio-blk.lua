@@ -8,13 +8,13 @@ return CMakePackage {
     version = "0.0.1",
     revision = 1,
     source = source,
-    dependencies = {
+    dependencies = flatten_deps({
         RequirePackage("mlibc"),
         RequirePackage("mlibc-headers"),
         RequirePackage("pmoscxx"),
         Cxx(),
         Toolchain(),
-    },
+    }),
     runtime_dependencies = {
         RequirePackage("mlibc"),
         RequirePackage("mlibc-headers"),
