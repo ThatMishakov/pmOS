@@ -1,4 +1,4 @@
-return BasePackage {
+return CMakePackage {
     name = "pmbus",
     version = "0.0.1",
     revision = 1,

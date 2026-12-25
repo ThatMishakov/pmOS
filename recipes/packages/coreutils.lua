@@ -7,7 +7,7 @@ return BasePackage {
                 dependencies = { "autoconf", "automake" },
                 prepare = [[AUTOPOINT=true autoreconf -f]],
                 Archive("https://ftpmirror.gnu.org/coreutils/coreutils-9.12.tar.xz", "a480198559733e9b3da999e90543ac6f888a2caa544d8d664c5a1f17e528e210"),
-                patches = { "recipes/coreutils/patches/0001-build-aux-config.sub-add-pmos.patch", "recipes/coreutils/patches/0002-m4-mountlist-m4-add-pmos-dummy.patch", "recipes/coreutils/patches/0003-src-stat.c-pmos-statvfs-no-type.patch", "recipes/coreutils/patches/0004-lib-getlocalename_l-unsafe-pmos.patch" },
+                patches = { "recipes/patches/coreutils/0001-build-aux-config.sub-add-pmos.patch", "recipes/patches/coreutils/0002-m4-mountlist-m4-add-pmos-dummy.patch", "recipes/patches/coreutils/0003-src-stat.c-pmos-statvfs-no-type.patch", "recipes/patches/coreutils/0004-lib-getlocalename_l-unsafe-pmos.patch" },
         },
         dependencies = { "build-essential", "perl", "texinfo", RequirePackage("mlibc"), Cxx(), Toolchain() },
         runtime_dependencies = { RequirePackage("mlibc"), Cxx() },

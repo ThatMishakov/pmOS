@@ -5,7 +5,7 @@ return BasePackage {
         source = Source {
             name = "readline",
             Archive("https://ftpmirror.gnu.org/gnu/readline/readline-8.3.tar.gz", "fe5383204467828cd495ee8d1d3c037a7eba1389c22bc6a041f627976f9061cc"),
-            patches = { "recipes/readline/patches/0001-support-config.sub-add-pmos.patch", "recipes/readline/patches/0002-shobj-conf-pmos-shared.patch", "recipes/readline/patches/0003-shlib-install-pmos-symlinks.patch" },
+            patches = { "recipes/patches/readline/0001-support-config.sub-add-pmos.patch", "recipes/patches/readline/0002-shobj-conf-pmos-shared.patch", "recipes/patches/readline/0003-shlib-install-pmos-symlinks.patch" },
         },
         dependencies = { "build-essential", RequirePackage("ncurses"), RequirePackage("mlibc"), Cxx(), Toolchain() },
         runtime_dependencies = { RequirePackage("ncurses"), RequirePackage("mlibc"), Cxx() },

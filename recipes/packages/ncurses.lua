@@ -5,7 +5,7 @@ return BasePackage {
         source = Source {
             name = "ncurses",
             Archive("https://invisible-island.net/archives/ncurses/ncurses-6.5.tar.gz", "136d91bc269a9a5785e5f9e980bc76ab57428f604ce3e5a5a90cebc767971cc6"),
-            patches = { "recipes/ncurses/patches/0001-config.sub-add-pmos-support.patch", "recipes/ncurses/patches/0002-configure-pmos-shared-libs.patch" },
+            patches = { "recipes/patches/ncurses/0001-config.sub-add-pmos-support.patch", "recipes/patches/ncurses/0002-configure-pmos-shared-libs.patch" },
         },
         dependencies = { "build-essential", RequirePackage("mlibc"), Cxx(), Toolchain() },
         runtime_dependencies = { RequirePackage("mlibc"), Cxx() },

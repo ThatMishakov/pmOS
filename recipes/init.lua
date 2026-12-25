@@ -18,21 +18,21 @@ function RequireTool(name)
     if not tools[name] then
         error("Unknown tool `" .. name .. "`")
     end
-    return require("recipes.tools." .. name)
+    return (require("recipes.tools." .. name))
 end
 
 function RequirePackage(name)
     if not packages[name] then
         error("Unknown package `" .. name .. "`")
     end
-    return require("recipes.packages." .. name)
+    return (require("recipes.packages." .. name))
 end
 
 function RequireSource(name)
     if not sources[name] then
         error("Unknown source `" .. name .. "`")
     end
-    return require("recipes.sources." .. name)
+    return (require("recipes.sources." .. name))
 end
 
 for name in pairs(tools) do

@@ -2,7 +2,7 @@ return BasePackage {
     name = "libcxx",
     version = "23.1.2",
     revision = 4,
-    source = RequirePackage("clang").source,
+    source = RequireSource("clang"),
     dependencies = {
         "python3",
         "build-essential",

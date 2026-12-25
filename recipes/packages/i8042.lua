@@ -1,4 +1,4 @@
-return BasePackage {
+return CMakePackage {
     name = "i8042",
     version = "0.0.1",
     revision = 1,

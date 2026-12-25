@@ -18,10 +18,10 @@ function Env()
 end
 
 function Cxx()
-    if toolchain == "clang" then
+    if toolchain == "gcc" then
         return RequirePackage("libstdc++")
-    elseif toolchain == "gcc" then
-        return RequirePackage("libc++")
+    elseif toolchain == "clang" then
+        return RequirePackage("libcxx")
     else
         error("unsupported toolchain: " .. toolchain)
     end
