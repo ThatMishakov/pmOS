@@ -37,13 +37,17 @@ prefix = "${PREFIX}"
 sysconfdir = "${PREFIX}/etc"
 EOF
     ]],
-    build = [[
+    build = {[[
 cd "${SOURCE_DIR}"
 CARGO_HOME="${BUILD_DIR}/.cargo" ./x.py build --config "${BUILD_DIR}/bootstrap.toml" --stage 1 compiler/rustc library/std -j${PARALLELISM}
     ]],
-    install = [[
+    network = true,
+    },
+    install = {[[
 cd "${SOURCE_DIR}"
 CARGO_HOME="${BUILD_DIR}/.cargo" DESTDIR="${INSTALL_DIR}" ./x.py install --config "${BUILD_DIR}/bootstrap.toml" --stage 1 compiler/rustc library/std -j${PARALLELISM}
 find "${INSTALL_DIR}" -name "*.old" -delete
     ]],
+    network = true,
+    },
 }

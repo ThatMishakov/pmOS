@@ -57,10 +57,12 @@ linker = "${CXX_COMPILER}"
 rustflags = ["-C", "link-arg=--sysroot=${SYSROOT_DIR}", "-C", "link-arg=-l${UNWIND_LIB}"${rust_target_flags}]
 EOF
     ]=],
-    build = [=[
+    build = {[=[
 cd "${SOURCE_DIR}"
 CARGO_HOME="${BUILD_DIR}/.cargo" ./x.py dist --config "${BUILD_DIR}/bootstrap.toml" --stage 0 rust-std --target "${RUST_TARGET}" -j${PARALLELISM}
     ]=],
+    network = true,
+    },
     install = [=[
 mkdir -p "${INSTALL_DIR}${PREFIX}/lib/rustlib"
 cp -rp "${BUILD_DIR}/tmp/tarball/rust-std/${RUST_TARGET}/image/lib/rustlib/${RUST_TARGET}" \

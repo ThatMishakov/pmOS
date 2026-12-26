@@ -28,12 +28,14 @@ cp -rp "${SOURCE_DIR}"/. ./
 # The crate is built from a writable copy; resolve its packaged pmOS dependency here.
 sed -i "s|/sysroot/|${SYSROOT_DIR}/|g" Cargo.toml
     ]=],
-    build = [=[
+    build = {[=[
 CARGO_HOME="${BUILD_DIR}/cargo-home" \
 RUSTFLAGS="-C link-arg=--sysroot=${SYSROOT_DIR} -C linker=${CXX_COMPILER} ${COMPILER_TARGET_FLAGS:+-C link-arg=${COMPILER_TARGET_FLAGS}} -C link-arg=-l${UNWIND_LIB}" \
 TARGET_CC="${C_COMPILER}" \
 cargo build --locked --release --target "${RUST_TARGET}" -j"${PARALLELISM}"
     ]=],
+    network = true,
+    },
     install = [=[
 mkdir -p "${INSTALL_DIR}/boot"
 cp "${BUILD_DIR}/target/${RUST_TARGET}/release/ext4" "${INSTALL_DIR}/boot/"
