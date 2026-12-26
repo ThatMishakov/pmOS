@@ -18,9 +18,10 @@ return Tool {
         RequirePackage("mlibc-headers"),
         RequireTool("binutils"),
     },
+    env = { PMOS_ARCH = arch },
     configure = [=[
 # Each build directory supplies libc for one architecture.
-${SOURCE_DIR}/configure --target=${PMOS_ARCH}-pmos --with-sysroot="${SYSROOT_DIR}" --with-gxx-include-dir="${SYSROOT_DIR}/usr/include/c++" --enable-languages=c,c++ --disable-multilib
+${SOURCE_DIR}/configure --target=${PMOS_ARCH}-pmos --with-sysroot="${SYSROOT_DIR}" --with-gxx-include-dir="${SYSROOT_DIR}/usr/include/c++" --enable-languages=c,c++ --disable-multilib --disable-plugin
     ]=],
     build = [=[
 make -j ${PARALLELISM} all-gcc all-target-libgcc

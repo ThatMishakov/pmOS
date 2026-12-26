@@ -19,7 +19,16 @@ return Tool {
         "libssl-dev",
         "zlib1g-dev",
     }),
+    env = RustEnv(),
     configure = [=[
+RUST_HOST_TARGET="$(uname -m)-unknown-linux-gnu"
+case "$(uname -m)" in
+    i?86) RUST_HOST_TARGET=i686-unknown-linux-gnu ;;
+    arm*) RUST_HOST_TARGET=armv7-unknown-linux-gnueabihf ;;
+    riscv64) RUST_HOST_TARGET=riscv64gc-unknown-linux-gnu ;;
+    ppc64le) RUST_HOST_TARGET=powerpc64le-unknown-linux-gnu ;;
+esac
+
 rust_target_flags=
 if [ -n "$COMPILER_TARGET_FLAGS" ]; then
     rust_target_flags=", \"-C\", \"link-arg=${COMPILER_TARGET_FLAGS}\""

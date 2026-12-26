@@ -4,6 +4,7 @@ return BasePackage {
     revision = 2,
     source = RequireSource("scripts"),
     dependencies = {  },
+    env = BootEnv(),
     build = [=[
 CONFIG_FILE="limine.conf"
 LIBRARIES=$LIBRARIES \

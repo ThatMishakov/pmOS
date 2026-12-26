@@ -3,7 +3,6 @@ return BasePackage {
     version = "1",
     revision = 2,
     source = RequireSource("scripts"),
-    env = { PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" },
     dependencies = {
         "grub2",
         "xorriso",
@@ -12,6 +11,7 @@ return BasePackage {
         RequirePackage("bootstrapd"),
         Services(),
     },
+    env = BootEnv(),
     build = [=[
 SYSROOT="$SYSROOT_DIR" \
 LIBRARIES=$LIBRARIES \

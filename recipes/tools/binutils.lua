@@ -19,6 +19,7 @@ return Tool {
         "m4",
         "libmpfr-dev",
     },
+    env = { PMOS_ARCH = arch },
     configure = [=[
 ${SOURCE_DIR}/configure --target=${PMOS_ARCH}-pmos --with-sysroot=${SYSROOT_DIR} --disable-werror 
     ]=],

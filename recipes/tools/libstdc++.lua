@@ -19,6 +19,7 @@ return Tool {
         RequirePackage("mlibc"),
         Toolchain(),
     }),
+    env = { PMOS_ARCH = arch },
     configure = [=[
 multilib=
 if [ "${PMOS_ARCH}" = "m68k" ]; then

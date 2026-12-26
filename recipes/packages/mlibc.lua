@@ -14,14 +14,10 @@ local package = MesonPackage {
         Toolchain(),
     }),
     runtime_dependencies = { RequirePackage("mlibc-headers") },
-    configure = [=[
-CFLAGS="$TARGET_CFLAGS" \
-CXXFLAGS="$TARGET_CXXFLAGS" \
-LDFLAGS="$TARGET_LDFLAGS" \
-meson_configure_noflags \
+    configure = meson_configure([=[
 -Dno_headers=true \
 -Ddefault_library=both
-    ]=],
+    ]=]),
 }
 
 return package

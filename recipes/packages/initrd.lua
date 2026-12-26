@@ -9,6 +9,7 @@ return BasePackage {
         RequirePackage("bootstrapd"),
         Services(),
     },
+    env = BootEnv(),
     build = [=[
 SYSROOT="$SYSROOT_DIR" \
 LIBRARIES=$LIBRARIES \

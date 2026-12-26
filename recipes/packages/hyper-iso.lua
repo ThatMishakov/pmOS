@@ -3,7 +3,6 @@ return BasePackage {
     version = "1",
     revision = 1,
     source = RequireSource("scripts"),
-    env = { PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" },
     dependencies = {
         "xorriso",
         "e2fsprogs",
@@ -14,6 +13,7 @@ return BasePackage {
         Services(),
         RequireTool("hyper"),
     },
+    env = BootEnv(),
     build = [=[
 SYSROOT="$SYSROOT_DIR" \
 LIBRARIES=$LIBRARIES \

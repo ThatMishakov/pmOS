@@ -22,6 +22,7 @@ return BasePackage {
         RequirePackage("pmos-rust-lib"),
         Cxx(),
     },
+    env = RustEnv(),
     configure = [=[
 cp -rp "${SOURCE_DIR}"/. ./
 # The crate is built from a writable copy; resolve its packaged pmOS dependency here.

@@ -3,7 +3,6 @@ return BasePackage {
     version = "1",
     revision = 2,
     source = RequireSource("scripts"),
-    env = { PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" },
     dependencies = {
         "e2fsprogs",
         "mtools",
@@ -18,6 +17,7 @@ return BasePackage {
         RequirePackage("base-fs"),
         RequireTool("hyper"),
     },
+    env = BootEnv(),
     build = [=[
 SYSROOT="$SYSROOT_DIR" \
 LIBRARIES=$LIBRARIES \

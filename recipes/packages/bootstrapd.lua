@@ -1,8 +1,3 @@
-local libyaml = Source {
-    name = "libyaml",
-    Git("https://github.com/yaml/libyaml.git", "0.2.5"),
-}
-
 return CMakePackage {
     name = "bootstrapd",
     version = "0.0.1",
@@ -12,7 +7,8 @@ return CMakePackage {
         Local("userspace/bootstrapd"),
     },
     dependencies = {
-        libyaml,
+        "git",
+        RequirePackage("libyaml"),
         RequirePackage("mlibc"),
         RequirePackage("mlibc-headers"),
         RequirePackage("pmos-helpers"),

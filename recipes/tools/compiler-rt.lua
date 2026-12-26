@@ -11,6 +11,7 @@ return Tool {
         RequirePackage("mlibc-headers"),
         RequireTool("clang"),
     },
+    env = { PMOS_ARCH = arch },
     configure = [=[
 TARGET_TRIPLE="${PMOS_ARCH}-unknown-pmos"
 AR="$(command -v llvm-ar)"
