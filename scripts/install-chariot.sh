@@ -1,10 +1,8 @@
 #!/bin/sh
 set -eu
 
-# This release corresponds to the tested v3 commit
-# 8a64624d4279685ed2add4889476424291219a50.
-CHARIOT_RELEASE=2026-11-01
-CHARIOT_SHA256=4e052a07d50b103f1af917a8236849ce618c7eb746b451d7909409fb7303e0d5
+CHARIOT_RELEASE=v3.1.0
+CHARIOT_SHA256=882b701b20e6d3838125e8b28dae9c71d2f66aef48d88a5876425342846e44cf
 
 case "$(uname -s)/$(uname -m)" in
     Linux/x86_64) ;;
