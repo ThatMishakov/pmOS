@@ -17,7 +17,6 @@ return CMakePackage {
     },
     runtime_dependencies = { RequirePackage("mlibc"), RequirePackage("mlibc-headers"), RequirePackage("pmos-helpers") },
     post_install = [=[
-DESTDIR="${INSTALL_DIR}" make install
 cp ${SOURCE_DIR}/ps2d.yaml "${INSTALL_DIR}/boot/ps2d.yaml"
     ]=],
 }
