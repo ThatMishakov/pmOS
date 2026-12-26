@@ -1,0 +1,12 @@
+lua_path = "recipes/chariot.lua"
+
+[global_environment]
+target_prefix = "/usr"
+native_packages = ["build-essential", "cmake", "ninja-build", "python3", "gettext-base", "pkg-config", "ca-certificates"]
+
+[global_environment.environment_variables]
+LC_ALL = "C"
+
+[rootfs]
+version = "debian/20260901T000000Z"
+hash = "2cd5f469fc7a782d7ec3e7a3ad650e40471dc6395199394eb3649b0118ec54c5"

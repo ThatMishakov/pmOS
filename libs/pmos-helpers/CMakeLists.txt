@@ -16,10 +16,6 @@ project(pmos-helpers
     DESCRIPTION "C helper library for pmOS"
     LANGUAGES C)
 
-if (${TARGET_ARCH} STREQUAL "riscv64")
-    list(APPEND COMMON_FLAGS -march=rva20u64 -mabi=lp64d)
-endif()
-
 add_compile_options(${COMMON_FLAGS})
 add_link_options(${COMMON_FLAGS})
 

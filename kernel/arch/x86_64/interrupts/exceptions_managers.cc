@@ -40,6 +40,7 @@
 #include <x86_asm.hh>
 #include <interrupts/apic.hh>
 #include <cpus/ipi.hh>
+#include <signal.h>
 
 using namespace kernel;
 using namespace kernel::log;
