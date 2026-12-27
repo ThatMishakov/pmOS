@@ -19,6 +19,15 @@ CONFIG_FILE="$3"
 
 BOOT_PARTITION=tmp_boot.img
 EXT4_PARTITION=tmp_ext4.img
+ROOTFS_STAGE=
+
+cleanup() {
+    rm -f "$BOOT_PARTITION" "$EXT4_PARTITION"
+    if [ -n "$ROOTFS_STAGE" ]; then
+        rm -rf "$ROOTFS_STAGE"
+    fi
+}
+trap cleanup EXIT
 
 copy_service() {
     SERVICE="$1"
@@ -27,10 +36,11 @@ copy_service() {
     mcopy -i "$BOOT_PARTITION" "${BOOT_DIR}/${SERVICE}.yaml" "::/${SERVICE}.yaml"
 }
 
-# Fixed 768 MiB disk: 1 MiB partition alignment, 64 MiB boot, 703 MiB root.
+# Fixed 768 MiB disk: 1 MiB partition alignment, 63.5 MiB boot, 703 MiB root.
 ROOTFS_MIB=703
 
-dd if=/dev/zero of="$DISK_IMAGE" bs=1M count=768
+rm -f "$DISK_IMAGE" "$BOOT_PARTITION" "$EXT4_PARTITION"
+truncate -s 768M "$DISK_IMAGE"
 
 # Create an MBR partition table
 echo 'label: dos' | sfdisk "$DISK_IMAGE"
@@ -38,7 +48,7 @@ echo '2048,130048,0x0C,*' | sfdisk --append "$DISK_IMAGE"
 echo "132096,$((ROOTFS_MIB * 2048)),0x83" | sfdisk --append "$DISK_IMAGE"
 
 # Create a FAT32 filesystem for the boot partition
-dd if=/dev/zero of="$BOOT_PARTITION" bs=1M count=64
+truncate -s 64M "$BOOT_PARTITION"
 mformat -i "$BOOT_PARTITION" -h 32 -t 32 -n 64 -c 1
 
 # Copy config file
@@ -71,16 +81,17 @@ for SERVICE in $SERVICES; do
 done
 
 # Create an ext4 filesystem for the root partition
-dd if=/dev/zero of="$EXT4_PARTITION" bs=1M count="$ROOTFS_MIB"
+truncate -s "${ROOTFS_MIB}M" "$EXT4_PARTITION"
 ROOTFS_STAGE=$(mktemp -d)
 cp -a "$SYSROOT"/. "$ROOTFS_STAGE"/
 mkdir -p "$ROOTFS_STAGE/run/initramfs"
 touch "$ROOTFS_STAGE/run/initramfs/.keep"
 mke2fs -d "$ROOTFS_STAGE" -t ext4 "$EXT4_PARTITION" -L "pmos-root"
 rm -rf "$ROOTFS_STAGE"
+ROOTFS_STAGE=
 
-# Combine the partitions into the final disk image
-dd conv=notrunc if="$BOOT_PARTITION" of="$DISK_IMAGE" bs=512 seek=2048
-dd conv=notrunc if="$EXT4_PARTITION" of="$DISK_IMAGE" bs=512 seek=132096
+# Combine the partitions into the final disk image (preserving sparse holes)
+dd conv=notrunc,sparse if="$BOOT_PARTITION" of="$DISK_IMAGE" bs=4096 seek=256 count=16256
+dd conv=notrunc,sparse if="$EXT4_PARTITION" of="$DISK_IMAGE" bs=4096 seek=16512
 
 limine bios-install "$DISK_IMAGE"

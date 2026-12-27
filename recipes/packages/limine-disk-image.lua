@@ -25,6 +25,6 @@ ${SOURCE_DIR}/make_limine_disk_image.sh "${BUILD_DIR}/pmos.img" "${BOOT_SERVICES
     ]=],
     install = [=[
 mkdir -p "${INSTALL_DIR}/images"
-cp "${BUILD_DIR}/pmos.img" "${INSTALL_DIR}/images/"
+cp --reflink=auto --sparse=always "${BUILD_DIR}/pmos.img" "${INSTALL_DIR}/images/"
     ]=],
 }

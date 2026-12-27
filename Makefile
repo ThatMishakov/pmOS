@@ -24,7 +24,7 @@ CHARIOT_FLAGS ?=
 define build_image
 	@mkdir -p build-$(1)
 	$(CHARIOT) install --force --arch $(1) -o toolchain=$(TOOLCHAIN) $(CHARIOT_FLAGS) $(2) build-$(1)/chariot-$(TOOLCHAIN)
-	cp -T build-$(1)/chariot-$(TOOLCHAIN)/images/$(3) build-$(1)/$(3)
+	cp --reflink=auto --sparse=always -T build-$(1)/chariot-$(TOOLCHAIN)/images/$(3) build-$(1)/$(3)
 endef
 
 # Chariot has one target architecture per graph. Export the normal amd64 kernel,
@@ -33,7 +33,7 @@ define build_compat_image
 	@mkdir -p build-x86_64-i686
 	$(CHARIOT) install --force --arch x86_64 -o toolchain=$(TOOLCHAIN) $(CHARIOT_FLAGS) kernel build-x86_64/kernel-$(TOOLCHAIN)
 	$(CHARIOT) install --force --arch i686 -o toolchain=$(TOOLCHAIN) -o kernel-arch=x86_64 $(CHARIOT_FLAGS) $(1) build-x86_64-i686/chariot-$(TOOLCHAIN)
-	cp build-x86_64-i686/chariot-$(TOOLCHAIN)/images/$(2) build-x86_64-i686/$(2)
+	cp --reflink=auto --sparse=always -T build-x86_64-i686/chariot-$(TOOLCHAIN)/images/$(2) build-x86_64-i686/$(2)
 endef
 
 $(x86_64-IMG): FORCE | $(CHARIOT)
