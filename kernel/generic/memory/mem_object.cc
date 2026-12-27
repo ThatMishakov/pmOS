@@ -49,9 +49,11 @@ Mem_Object::Mem_Object(u64 size_pages, u32 max_user_permissions, int flags)
 
 Mem_Object::~Mem_Object()
 {
-    while (!pages_storage.empty()) {
-        auto p = &pages_storage.front();
-        pages_storage.erase_front();
+    auto list = pages_storage.to_list();
+
+    while (!list.empty()) {
+        auto p = &list.front();
+        list.erase_front();
 
         // This should RAII free the page
         pmm::Page_Descriptor::from_raw_ptr(p);
@@ -65,6 +67,11 @@ klib::shared_ptr<Mem_Object> Mem_Object::create(u64 size_pages, int flags)
         size_pages,
         Protection::Readable | Protection::Writeable | Protection::Executable, flags));
     if (!ptr)
+        return nullptr;
+
+    if (!ptr->pages_storage.ensure_capacity(8))
+        return nullptr;
+    if (!ptr->anon_pages_storage.ensure_capacity(8))
         return nullptr;
 
     if (flags & FLAG_DMA) {
@@ -113,7 +120,7 @@ klib::shared_ptr<Mem_Object> Mem_Object::create(u64 size_pages, int flags)
             current->l.refcount = 1;
             current->l.offset   = i * PAGE_SIZE;
             current->l.owner    = ptr.get();
-            ptr->pages_storage.push_front(current);
+            ptr->pages_storage.insert(current);
         }
     }
 
@@ -146,7 +153,7 @@ klib::shared_ptr<Mem_Object> Mem_Object::create_from_phys(u64 phys_addr, u64 siz
         auto c    = page.page_struct_ptr;
         page.takeout_page();
         c->l.offset        = i * PAGE_SIZE;
-        ptr->pages_storage.push_front(c);
+        ptr->pages_storage.insert(c);
     }
 
     return ptr;
@@ -167,7 +174,7 @@ kresult_t Mem_Object::push_anonymous_page(kernel::pmm::Page *page)
     assert(page->l.owner == nullptr);
     page->l.owner      = this;
     page->flags        = pmm::Page::FLAG_ANONYMOUS;
-    anon_pages_storage.push_front(page);
+    anon_pages_storage.insert(page);
 
     return 0;
 }
@@ -177,10 +184,9 @@ void Mem_Object::atomic_remove_anonymous_page(pmm::Page *p)
     assert(p);
     assert(p->l.owner == this);
 
-    auto it = anon_pages_storage.find_before(p);
-    assert(it != anon_pages_storage.end());
+    Auto_Lock_Scope l(lock);
 
-    anon_pages_storage.erase_after(it);
+    anon_pages_storage.remove(p);
     p->l.owner  = nullptr;
 }
 
@@ -215,6 +221,8 @@ ReturnStr<pmm::Page_Descriptor> Mem_Object::atomic_request_anonymous_page(u64 of
     if (!clone.success())
         return clone.propagate();
 
+    clone.val.page_struct_ptr->l.offset = offset;
+
     {
         Auto_Lock_Scope l(lock);
         auto result = push_anonymous_page(clone.val.page_struct_ptr);
@@ -246,9 +254,7 @@ ReturnStr<pmm::Page_Descriptor> Mem_Object::request_page(u64 offset, bool write,
         return Error(-EINVAL);
 
     offset &= ~page_mask();
-    auto it = pages_storage.begin();
-    while (it != pages_storage.end() and it->l.offset != offset)
-        ++it;
+    auto it = pages_storage.find(offset);
 
     auto page = it != pages_storage.end() ? &*it : nullptr;
 
@@ -270,7 +276,7 @@ ReturnStr<pmm::Page_Descriptor> Mem_Object::request_page(u64 offset, bool write,
             auto p2                     = p.duplicate();
             p.page_struct_ptr->l.offset = offset;
             p.page_struct_ptr->l.owner  = this;
-            pages_storage.push_front(p.page_struct_ptr);
+            pages_storage.insert(p.page_struct_ptr);
             p.takeout_page();
             return klib::move(p2);
         }
@@ -290,8 +296,8 @@ ReturnStr<pmm::Page_Descriptor> Mem_Object::request_page(u64 offset, bool write,
         if (result)
             return Error(result);
 
-        pages_storage.push_front(p.page_struct_ptr);
         p.page_struct_ptr->l.offset = offset;
+        pages_storage.insert(p.page_struct_ptr);
         p.takeout_page();
         return pmm::Page_Descriptor::none();
     }

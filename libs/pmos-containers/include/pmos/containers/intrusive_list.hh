@@ -1,5 +1,6 @@
 #pragma once
 #include <stddef.h>
+#include <utility>
 
 namespace pmos::containers
 {
@@ -107,7 +108,8 @@ public:
     bool empty() const noexcept;
 
     iterator begin() noexcept;
-    iterator end() noexcept;
+    iterator before_begin() noexcept;
+    static iterator end() noexcept;
 
     T &front() noexcept;
     // const T &front() const noexcept;
@@ -120,6 +122,8 @@ public:
     SingleList &operator=(SingleList &&) noexcept;
 
     void swap(SingleList &other) noexcept;
+
+    void splice_after(iterator pos, SingleList &other) noexcept;
 };
 
 template<typename T, DoubleListHead<T> T:: *Head>
@@ -297,14 +301,19 @@ void CircularDoubleList<T, Head>::swap(CircularDoubleList &other) noexcept
 template<typename T, SingleListHead<T> T:: *Head>
 typename SingleList<T, Head>::iterator SingleList<T, Head>::push_front(T *p) noexcept
 {
-    auto it = iterator(&head);
-    return insert_after(it, p);
+    return insert_after(before_begin(), p);
 }
 
 template<typename T, SingleListHead<T> T:: *Head>
 typename SingleList<T, Head>::iterator SingleList<T, Head>::begin() noexcept
 {
     return iterator(head.next);
+}
+
+template<typename T, SingleListHead<T> T:: *Head>
+typename SingleList<T, Head>::iterator SingleList<T, Head>::before_begin() noexcept
+{
+    return iterator(&head);
 }
 
 template<typename T, SingleListHead<T> T:: *Head>
@@ -334,7 +343,7 @@ T &SingleList<T, Head>::front() noexcept
 template<typename T, SingleListHead<T> T:: *Head>
 void SingleList<T, Head>::erase_front() noexcept
 {
-    erase_after(iterator(&head));
+    erase_after(before_begin());
 }
 
 template<typename T, SingleListHead<T> T:: *Head>
@@ -396,10 +405,39 @@ typename SingleList<T, Head>::iterator SingleList<T, Head>::insert_after(iterato
 template<typename T, SingleListHead<T> T:: *Head>
 typename SingleList<T, Head>::iterator SingleList<T, Head>::find_before(T *p) noexcept
 {
-    auto it = iterator(&head);
+    auto it = before_begin();
     while (it.current->next != nullptr and it.current->next != &(p->*Head))
         ++it;
     return it;
+}
+
+template<typename T, SingleListHead<T> T:: *Head>
+void SingleList<T, Head>::splice_after(typename pmos::containers::SingleList<T, Head>::iterator pos, pmos::containers::SingleList<T, Head> &other) noexcept
+{
+    if (other.empty())
+        return;
+
+    auto first = other.before_begin().current->next;
+    auto last = first;
+    while (last->next != nullptr)
+        last = last->next;
+
+    last->next = pos.current->next;
+    pos.current->next = first;
+
+    other.head.next = nullptr;
+}
+
+template<typename T, SingleListHead<T> T:: *Head>
+SingleList<T, Head>::SingleList(SingleList &&other) noexcept
+{
+    swap(other);
+}
+
+template<typename T, SingleListHead<T> T:: *Head>
+void SingleList<T, Head>::swap(SingleList<T, Head> &other) noexcept
+{
+    std::swap(head, other.head);
 }
 
 } // namespace pmos::containers

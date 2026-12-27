@@ -37,6 +37,7 @@
 #include <memory/paging.hh>
 #include <messaging/rights.hh>
 #include <pmos/containers/intrusive_list.hh>
+#include <pmos/containers/hash_map.hh>
 
 namespace kernel
 {
@@ -220,7 +221,37 @@ protected:
         return counter.atomic_next();
     }
 
-    using pages_storage_type = pmos::containers::SingleList<kernel::pmm::Page, &kernel::pmm::Page::object_list>;
+    struct PageHash {
+        static constexpr size_t operator()(u64 offset) noexcept
+        {
+            u64 x = offset >> 12; // page index (works for 4 KiB and larger pages)
+            if constexpr (sizeof(size_t) == 8) {
+                x ^= x >> 30;
+                x *= 0xbf58476d1ce4e5b9ULL;
+                x ^= x >> 27;
+                x *= 0x94d049bb133111ebULL;
+                x ^= x >> 31;
+                return static_cast<size_t>(x);
+            } else {
+                u32 h = static_cast<u32>(x ^ (x >> 32));
+                h ^= h >> 16;
+                h *= 0x7feb352dU;
+                h ^= h >> 15;
+                h *= 0x846ca68bU;
+                h ^= h >> 16;
+                return static_cast<size_t>(h);
+            }
+        }
+    };
+
+    struct KeyOf {
+        static constexpr u64 operator()(const kernel::pmm::Page &page) noexcept
+        {
+            return page.l.offset;
+        }
+    };
+
+    using pages_storage_type = pmos::containers::SingleHashMap<kernel::pmm::Page, &kernel::pmm::Page::object_list, KeyOf, PageHash>;
 
     // Storage for the pages, in form of a linked list
     // TODO: Replace this with a hash table

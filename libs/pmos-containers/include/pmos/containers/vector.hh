@@ -120,7 +120,7 @@ private:
     T *storage_ = nullptr;
     size_t capacity_ = 0;
     size_t size_ = 0;
-    allocator_type allocator_{};
+    [[no_unique_address]] allocator_type allocator_{};
 
     constexpr bool expand(size_t to) noexcept;
 
@@ -574,4 +574,25 @@ constexpr void vector<T, Allocator>::shrink_to_fit() noexcept
     capacity_ = size_;
 }
 
+template<class T, class Allocator>
+constexpr void vector<T, Allocator>::swap(vector &other) noexcept
+{
+    using std::swap;
+    swap(storage_, other.storage_);
+    swap(capacity_, other.capacity_);
+    swap(size_, other.size_);
+    swap(allocator_, other.allocator_);
+}
+
 } // namespace pmos::containers
+
+namespace std
+{
+    
+template<class T, class Alloc>
+constexpr void swap(pmos::containers::vector<T, Alloc> &a, pmos::containers::vector<T, Alloc> &b) noexcept
+{
+    a.swap(b);
+}
+
+}
