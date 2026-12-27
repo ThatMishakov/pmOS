@@ -324,7 +324,7 @@ void kernel::init_pmm(ptable_top_ptr_t kernel_pt_top)
                         pages[j].l.owner    = nullptr;
                         pages[j].flags      = 0;
                         pages[j].l.refcount = 1;
-                        pages[j].l.next     = nullptr;
+                        pages[j].l.list     = {};
                     }
 
                     if (length == page_struct_page_size)
@@ -369,7 +369,7 @@ void kernel::init_pmm(ptable_top_ptr_t kernel_pt_top)
                     pages[j].l.owner    = nullptr;
                     pages[j].flags      = 0;
                     pages[j].l.refcount = 1;
-                    pages[j].l.next     = nullptr;
+                    pages[j].l.list     = {};
                 }
             }
         }

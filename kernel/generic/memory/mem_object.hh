@@ -36,6 +36,7 @@
 #include <memory/mem_protection.hh>
 #include <memory/paging.hh>
 #include <messaging/rights.hh>
+#include <pmos/containers/intrusive_list.hh>
 
 namespace kernel
 {
@@ -219,10 +220,12 @@ protected:
         return counter.atomic_next();
     }
 
+    using pages_storage_type = pmos::containers::SingleList<kernel::pmm::Page, &kernel::pmm::Page::object_list>;
+
     // Storage for the pages, in form of a linked list
     // TODO: Replace this with a hash table
-    kernel::pmm::Page *pages_storage      = nullptr;
-    kernel::pmm::Page *anon_pages_storage = nullptr;
+    pages_storage_type pages_storage;
+    pages_storage_type anon_pages_storage;
 
     /// Size of the pages vector.
     /// This might be smaller than pages.size() for a short time during the

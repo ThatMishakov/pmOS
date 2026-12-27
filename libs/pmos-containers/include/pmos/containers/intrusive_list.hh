@@ -65,6 +65,63 @@ public:
     void swap(CircularDoubleList &other) noexcept;
 };
 
+template<typename T> struct SingleListHead {
+    SingleListHead<T> *next;
+};
+
+template<typename T, SingleListHead<T> T:: *Head> class SingleList
+{
+public:
+    SingleListHead<T> head = {nullptr};
+
+    class iterator
+    {
+        friend SingleList;
+        SingleListHead<T> *current;
+        iterator(SingleListHead<T> *current) noexcept: current(current) {}
+
+    public:
+        iterator &operator++() noexcept;
+        iterator operator++(int) noexcept;
+
+        T &operator*() const noexcept;
+        T *operator->() const noexcept;
+
+        bool operator==(const iterator &other) const noexcept;
+        bool operator!=(const iterator &other) const noexcept;
+
+        // Potentially a very bad idea
+        operator T *() const noexcept { return &**this; }
+    };
+
+    // This can return a nonexistent node
+    iterator find_before(T *p) noexcept;
+    iterator find(T *p) noexcept;
+
+    iterator push_front(T *p) noexcept;
+
+    static iterator erase_after(iterator it) noexcept;
+    static iterator insert_after(iterator it, T *p) noexcept;
+    void erase_front() noexcept;
+
+    bool empty() const noexcept;
+
+    iterator begin() noexcept;
+    iterator end() noexcept;
+
+    T &front() noexcept;
+    // const T &front() const noexcept;
+
+    SingleList() = default;
+    SingleList(const SingleList &) = delete;
+    SingleList &operator=(const SingleList &) = delete;
+
+    SingleList(SingleList &&) noexcept;
+    SingleList &operator=(SingleList &&) noexcept;
+
+    void swap(SingleList &other) noexcept;
+};
+
 template<typename T, DoubleListHead<T> T:: *Head>
 void CircularDoubleList<T, Head>::push_front(T *p) noexcept
 {
@@ -237,6 +294,114 @@ void CircularDoubleList<T, Head>::swap(CircularDoubleList &other) noexcept
     }
 }
 
+template<typename T, SingleListHead<T> T:: *Head>
+typename SingleList<T, Head>::iterator SingleList<T, Head>::push_front(T *p) noexcept
+{
+    auto it = iterator(&head);
+    return insert_after(it, p);
+}
+
+template<typename T, SingleListHead<T> T:: *Head>
+typename SingleList<T, Head>::iterator SingleList<T, Head>::begin() noexcept
+{
+    return iterator(head.next);
+}
+
+template<typename T, SingleListHead<T> T:: *Head>
+typename SingleList<T, Head>::iterator SingleList<T, Head>::end() noexcept
+{
+    return iterator(nullptr);
+}
+
+template<typename T, SingleListHead<T> T:: *Head>
+bool SingleList<T, Head>::empty() const noexcept
+{
+    return head.next == nullptr;
+}
+
+template<typename T, SingleListHead<T> T:: *Head>
+T &SingleList<T, Head>::front() noexcept
+{
+    return *begin();
+}
+
+// template<typename T, SingleListHead<T> T:: *Head>
+// const T &SingleList<T, Head>::front() const noexcept
+// {
+//     return *begin();
+// }
+
+template<typename T, SingleListHead<T> T:: *Head>
+void SingleList<T, Head>::erase_front() noexcept
+{
+    erase_after(iterator(&head));
+}
+
+template<typename T, SingleListHead<T> T:: *Head>
+typename SingleList<T, Head>::iterator SingleList<T, Head>::erase_after(iterator it) noexcept
+{
+    auto next = it.current->next;
+    it.current->next = next->next;
+    return iterator(next->next);
+}
+
+template<typename T, SingleListHead<T> T:: *Head>
+typename SingleList<T, Head>::iterator &SingleList<T, Head>::iterator::operator++() noexcept
+{
+    current = current->next;
+    return *this;
+}
+
+template<typename T, SingleListHead<T> T:: *Head>
+typename SingleList<T, Head>::iterator SingleList<T, Head>::iterator::operator++(int) noexcept
+{
+    iterator tmp = *this;
+    current      = current->next;
+    return tmp;
+}
+
+template<typename T, SingleListHead<T> T:: *Head>
+T &SingleList<T, Head>::iterator::operator*() const noexcept
+{
+    return *reinterpret_cast<T *>(reinterpret_cast<char *>(current) -
+                                  reinterpret_cast<size_t>(&(reinterpret_cast<T *>(0)->*Head)));
+}
+
+template<typename T, SingleListHead<T> T:: *Head>
+T *SingleList<T, Head>::iterator::operator->() const noexcept
+{
+    return &**this;
+}
+
+template<typename T, SingleListHead<T> T:: *Head>
+bool SingleList<T, Head>::iterator::operator==(const SingleList<T, Head>::iterator &other) const noexcept
+{
+    return current == other.current;
+}
+
+template<typename T, SingleListHead<T> T:: *Head>
+bool SingleList<T, Head>::iterator::operator!=(const SingleList<T, Head>::iterator &other) const noexcept
+{
+    return current != other.current;
+}
+
+template<typename T, SingleListHead<T> T:: *Head>
+typename SingleList<T, Head>::iterator SingleList<T, Head>::insert_after(iterator it, T *p) noexcept
+{
+    (p->*Head).next = it.current->next;
+    it.current->next = &(p->*Head);
+    return iterator(&(p->*Head));
+}
+
+template<typename T, SingleListHead<T> T:: *Head>
+typename SingleList<T, Head>::iterator SingleList<T, Head>::find_before(T *p) noexcept
+{
+    auto it = iterator(&head);
+    while (it.current->next != nullptr and it.current->next != &(p->*Head))
+        ++it;
+    return it;
+}
+
 } // namespace pmos::containers
 
 namespace std
@@ -246,6 +411,12 @@ template<typename T, pmos::containers::DoubleListHead<T> T:: *Head>
 void swap(pmos::containers::CircularDoubleList<T, Head> &a, pmos::containers::CircularDoubleList<T, Head> &b) noexcept
 {
     a.swap(b);  
+}
+
+template<typename T, pmos::containers::SingleListHead<T> T:: *Head>
+void swap(pmos::containers::SingleList<T, Head> &a, pmos::containers::SingleList<T, Head> &b) noexcept
+{
+    a.swap(b);
 }
 
 }

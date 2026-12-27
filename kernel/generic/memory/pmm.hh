@@ -34,7 +34,7 @@ namespace pmm
         };
 
         struct Mem_Object_LL_Head {
-            Page *next;
+            pmos::containers::SingleListHead<Page> list;
             paging::Mem_Object *owner;
             u64 offset;
             size_t refcount;
@@ -70,6 +70,7 @@ namespace pmm
             PageTableHead page_table_head;
             pmos::containers::DoubleListHead<Page>
                 free_region_list; // This is a bit of a workaround
+            pmos::containers::SingleListHead<Page> object_list;
             FreeRegionHead free_region_head;
         };
 
