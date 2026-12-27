@@ -44,15 +44,16 @@ using namespace kernel;
 using namespace kernel::paging;
 
 Mem_Object::Mem_Object(u64 size_pages, u32 max_user_permissions, int flags)
-    : pages_storage(nullptr), pages_size(size_pages), flags(flags),
+    : pages_size(size_pages), flags(flags),
       max_user_access_perm(max_user_permissions) {};
 
 Mem_Object::~Mem_Object()
 {
-    auto current_page = pages_storage;
-    while (current_page) {
-        auto p       = current_page;
-        current_page = current_page->l.next;
+    auto list = pages_storage.to_list();
+
+    while (!list.empty()) {
+        auto p = &list.front();
+        list.erase_front();
 
         // This should RAII free the page
         pmm::Page_Descriptor::from_raw_ptr(p);
@@ -66,6 +67,11 @@ klib::shared_ptr<Mem_Object> Mem_Object::create(u64 size_pages, int flags)
         size_pages,
         Protection::Readable | Protection::Writeable | Protection::Executable, flags));
     if (!ptr)
+        return nullptr;
+
+    if (!ptr->pages_storage.ensure_capacity(8))
+        return nullptr;
+    if (!ptr->anon_pages_storage.ensure_capacity(8))
         return nullptr;
 
     if (flags & FLAG_DMA) {
@@ -113,9 +119,8 @@ klib::shared_ptr<Mem_Object> Mem_Object::create(u64 size_pages, int flags)
             current->type       = pmm::Page::PageType::Allocated;
             current->l.refcount = 1;
             current->l.offset   = i * PAGE_SIZE;
-            current->l.next     = ptr->pages_storage;
             current->l.owner    = ptr.get();
-            ptr->pages_storage  = current;
+            ptr->pages_storage.insert(current);
         }
     }
 
@@ -148,8 +153,7 @@ klib::shared_ptr<Mem_Object> Mem_Object::create_from_phys(u64 phys_addr, u64 siz
         auto c    = page.page_struct_ptr;
         page.takeout_page();
         c->l.offset        = i * PAGE_SIZE;
-        c->l.next          = ptr->pages_storage;
-        ptr->pages_storage = c;
+        ptr->pages_storage.insert(c);
     }
 
     return ptr;
@@ -169,9 +173,8 @@ kresult_t Mem_Object::push_anonymous_page(kernel::pmm::Page *page)
     assert(page);
     assert(page->l.owner == nullptr);
     page->l.owner      = this;
-    page->l.next       = anon_pages_storage;
     page->flags        = pmm::Page::FLAG_ANONYMOUS;
-    anon_pages_storage = page;
+    anon_pages_storage.insert(page);
 
     return 0;
 }
@@ -181,20 +184,9 @@ void Mem_Object::atomic_remove_anonymous_page(pmm::Page *p)
     assert(p);
     assert(p->l.owner == this);
 
-    if (anon_pages_storage == p) {
-        anon_pages_storage = p->l.next;
-        p->l.next          = nullptr;
-        p->l.owner         = nullptr;
-        return;
-    }
+    Auto_Lock_Scope l(lock);
 
-    auto ptr = anon_pages_storage;
-    while (ptr and ptr->l.next != p)
-        ptr = ptr->l.next;
-
-    assert(ptr->l.next == p);
-    ptr->l.next = p->l.next;
-    p->l.next   = nullptr;
+    anon_pages_storage.remove(p);
     p->l.owner  = nullptr;
 }
 
@@ -229,6 +221,8 @@ ReturnStr<pmm::Page_Descriptor> Mem_Object::atomic_request_anonymous_page(u64 of
     if (!clone.success())
         return clone.propagate();
 
+    clone.val.page_struct_ptr->l.offset = offset;
+
     {
         Auto_Lock_Scope l(lock);
         auto result = push_anonymous_page(clone.val.page_struct_ptr);
@@ -260,9 +254,9 @@ ReturnStr<pmm::Page_Descriptor> Mem_Object::request_page(u64 offset, bool write,
         return Error(-EINVAL);
 
     offset &= ~page_mask();
-    auto page = pages_storage;
-    while (page and page->l.offset != offset)
-        page = page->l.next;
+    auto it = pages_storage.find(offset);
+
+    auto page = it != pages_storage.end() ? &*it : nullptr;
 
     if (page) {
         if (page->has_physical_page()) {
@@ -281,9 +275,8 @@ ReturnStr<pmm::Page_Descriptor> Mem_Object::request_page(u64 offset, bool write,
             auto &p                     = pp.val;
             auto p2                     = p.duplicate();
             p.page_struct_ptr->l.offset = offset;
-            p.page_struct_ptr->l.next   = pages_storage;
             p.page_struct_ptr->l.owner  = this;
-            pages_storage               = p.page_struct_ptr;
+            pages_storage.insert(p.page_struct_ptr);
             p.takeout_page();
             return klib::move(p2);
         }
@@ -304,8 +297,7 @@ ReturnStr<pmm::Page_Descriptor> Mem_Object::request_page(u64 offset, bool write,
             return Error(result);
 
         p.page_struct_ptr->l.offset = offset;
-        p.page_struct_ptr->l.next   = pages_storage;
-        pages_storage               = p.page_struct_ptr;
+        pages_storage.insert(p.page_struct_ptr);
         p.takeout_page();
         return pmm::Page_Descriptor::none();
     }

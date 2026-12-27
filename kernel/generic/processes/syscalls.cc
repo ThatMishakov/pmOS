@@ -3371,7 +3371,7 @@ void syscall_get_platform_resource(TaskDescriptor *task)
             .rsdp = rsdp,
         };
 
-        auto rsize = std::min(sizeof(r), size);
+        auto rsize = std::min<size_t>(sizeof(r), size);
         auto result = copy_to_user((const char *)&r, (char *)ptr, rsize);
         if (!result.success()) {
             syscall_error(task) = result.result;
