@@ -7,7 +7,7 @@ if kernel_arch ~= chariot.target_arch then
         revision = 1,
         source = Source {
             name = "kernel-x86_64",
-            Local("kernel"),
+            Local("build-" .. kernel_arch .. "/kernel-" .. toolchain .. "/boot"),
         },
         install = [[
 install -Dm755 "${SOURCE_DIR}/kernel" "${INSTALL_DIR}/boot/kernel"

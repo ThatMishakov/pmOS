@@ -1,0 +1,99 @@
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_TAG
+
+stages:
+  - build
+
+variables:
+  GIT_SUBMODULE_STRATEGY: recursive
+
+.chariot-build:
+  stage: build
+  image: debian:trixie-slim
+  tags:
+    - pmos-linux-x86_64
+  # Serialize access to the shared persistent Chariot cache/rootfs on the runner.
+  resource_group: chariot-cache
+  # First cold build (LLVM + Rust) can take 2-3h on a 6-core runner.
+  # Also raise Settings -> CI/CD -> General pipelines -> Timeout to 6h in GitLab.
+  timeout: 6h
+  interruptible: false
+  before_script:
+    - |
+      if ! command -v make >/dev/null 2>&1 || ! command -v zstd >/dev/null 2>&1 || ! command -v curl >/dev/null 2>&1 || ! command -v git >/dev/null 2>&1; then
+        apt-get update && apt-get install -y --no-install-recommends curl git make zstd ca-certificates
+      fi
+    - export CHARIOT_CACHE_PATH="${CHARIOT_CACHE_PATH:-/chariot/cache}"
+    - export CHARIOT_ROOTFS_PATH="${CHARIOT_ROOTFS_PATH:-/chariot/rootfs}"
+    - export CHARIOT_JOBS="${CHARIOT_JOBS:-$(nproc)}"
+    - mkdir -p "$CHARIOT_CACHE_PATH" "$CHARIOT_ROOTFS_PATH"
+
+build:x86_64:
+  extends: .chariot-build
+  script:
+    - make build-x86_64/pmos.img build-x86_64/pmos-hyper.img CHARIOT_FLAGS="--allow-new-profiles --simple-output -j ${CHARIOT_JOBS}"
+    - rm -rf build-x86_64/chariot-*
+    - zstd -T0 -3 --rm build-x86_64/pmos.img build-x86_64/pmos-hyper.img
+  artifacts:
+    name: "pmos-x86_64-${CI_COMMIT_SHORT_SHA}"
+    expire_in: 14 days
+    paths:
+      - build-x86_64/*.img.zst
+
+build:images:
+  extends: .chariot-build
+  parallel:
+    matrix:
+      - ARCH_NAME: i686
+        TARGETS: build-i686/pmos-hyper.img
+      - ARCH_NAME: riscv64
+        TARGETS: build-riscv64/pmos.img
+      - ARCH_NAME: aarch64
+        TARGETS: build-aarch64/pmos.img build-aarch64/pmos-hyper.img
+      - ARCH_NAME: loongarch64
+        TARGETS: build-loongarch64/pmos.img
+      - ARCH_NAME: x86_64-i686
+        TARGETS: build-x86_64-i686/pmos.img build-x86_64-i686/pmos-hyper.img
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_TAG
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web"
+    - when: manual
+      allow_failure: true
+  script:
+    - make $TARGETS CHARIOT_FLAGS="--allow-new-profiles --simple-output -j ${CHARIOT_JOBS}"
+    - rm -rf build-*/chariot-* build-x86_64/kernel-*
+    - |
+      for img in $TARGETS; do
+        zstd -T0 -3 --rm "$img"
+      done
+  artifacts:
+    name: "pmos-${ARCH_NAME}-${CI_COMMIT_SHORT_SHA}"
+    expire_in: 14 days
+    paths:
+      - build-*/*.img.zst
+
+build:m68k:
+  extends: .chariot-build
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_TAG
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web"
+    - when: manual
+      allow_failure: true
+  script:
+    - make build-m68k/loader-m68k.elf build-m68k/initrd.tar CHARIOT_FLAGS="--allow-new-profiles --simple-output -j ${CHARIOT_JOBS}"
+    - rm -rf build-m68k/chariot-*
+    - zstd -T0 -3 --rm build-m68k/initrd.tar
+  artifacts:
+    name: "pmos-m68k-${CI_COMMIT_SHORT_SHA}"
+    expire_in: 14 days
+    paths:
+      - build-m68k/loader-m68k.elf
+      - build-m68k/initrd.tar.zst
