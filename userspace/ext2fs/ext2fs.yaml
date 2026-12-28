@@ -1,0 +1,14 @@
+services:
+- name: ext2fs
+  path: /ext2fs.elf
+  description: EXT2/3/4 Daemon
+  run_type: MANUAL
+  pmbus_properties:
+    service_type: filesystem
+    filesystem:
+      - ext2
+      - ext3
+      - ext4
+    filesystem_ops:
+      - probe
+      - mount

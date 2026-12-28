@@ -19,9 +19,9 @@ assert(kernel_arch == arch or (arch == "i686" and kernel_arch == "x86_64"),
     "unsupported kernel/userspace combination: " .. kernel_arch .. "/" .. arch)
 
 services = {"ahcid", "devicesd", "logd", "processd", "terminald", "blockd",
-                  "ps2d", "tests", "ns16550", "pmbus", "nvmed", "virtio-blk"}
+                  "ps2d", "tests", "ns16550", "pmbus", "nvmed", "virtio-blk", "ext2fs"}
 if arch == "x86_64" or arch == "i686" then table.insert(services, "i8042") end
-if arch ~= "m68k" then table.insert(services, "ext4") end
+-- if arch ~= "m68k" then table.insert(services, "ext4") end
 
 require("recipes.common")
 require("recipes.cmake")
