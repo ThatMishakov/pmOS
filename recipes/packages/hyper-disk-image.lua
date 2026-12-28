@@ -25,6 +25,6 @@ ${SOURCE_DIR}/make_hyper_disk_image.sh "${BUILD_DIR}/pmos-hyper.img" "${BOOT_SER
     ]=],
     install = [=[
 mkdir -p "${INSTALL_DIR}/images"
-cp "${BUILD_DIR}/pmos-hyper.img" "${INSTALL_DIR}/images/"
+cp --reflink=auto --sparse=always "${BUILD_DIR}/pmos-hyper.img" "${INSTALL_DIR}/images/"
     ]=],
 }
