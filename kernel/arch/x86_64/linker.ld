@@ -74,6 +74,9 @@ SECTIONS
     .data : AT (ADDR (.data) - kernel_offset + KERNEL_PHYS_BASE) {
         *(.data .data.*)
         *(.sdata .sdata.*)
+        KEEP(*(.limine.begin))
+        KEEP(*(.limine))
+        KEEP(*(.limine.end))
     } :data
 
     .bss : AT (ADDR (.bss) - kernel_offset + KERNEL_PHYS_BASE) {

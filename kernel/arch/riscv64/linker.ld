@@ -53,6 +53,9 @@ SECTIONS
     .data : {
         *(.data .data.*)
         *(.sdata .sdata.*)
+        KEEP(*(.limine.begin))
+        KEEP(*(.limine))
+        KEEP(*(.limine.end))
     } :data
 
     /* Dynamic section for relocations, both in its own PHDR and inside data PHDR */
