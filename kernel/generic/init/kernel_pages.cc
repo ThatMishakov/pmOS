@@ -6,6 +6,7 @@
 #include <memory/pmm.hh>
 #include <memory/vmm.hh>
 #include <elf.h>
+#include <memory/temp_mapper.hh>
 
 using namespace kernel;
 using namespace kernel::paging;
@@ -246,6 +247,7 @@ void kernel::init_pmm(ptable_top_ptr_t kernel_pt_top)
             phys_addr = alloc_pages_from_temp_pool(page_struct_page_size / PAGE_SIZE);
         }
 
+        #ifndef USE_DIRECT_MAP
         // Reserve virtual memory
         auto virt_addr =
             vmm::kernel_space_allocator.virtmem_alloc(page_struct_page_size / PAGE_SIZE);
@@ -266,6 +268,13 @@ void kernel::init_pmm(ptable_top_ptr_t kernel_pt_top)
         auto result = map_pages(kernel_pt_top, phys_addr, virt_addr, page_struct_page_size, args);
         if (result)
             panic("Couldn't map page structs, error %i\n", (int)result);
+        #else
+        auto virt_addr = (char *)paging::direct_map_location + phys_addr;
+        serial_logger.printf("Page structs for region 0x%" PRIx64 " - 0x%" PRIx64
+                             " at phys 0x%" PRIx64 " -> direct map virt %p\n",
+                             static_cast<u64>(first_addr), static_cast<u64>(last_addr),
+                             static_cast<u64>(phys_addr), virt_addr);
+        #endif
 
         pmm::Page *pages        = (pmm::Page *)virt_addr;
         // Reserve first and last page
