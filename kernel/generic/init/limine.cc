@@ -63,40 +63,40 @@ using namespace kernel::proc;
 extern "C" void limine_main();
 extern "C" void _limine_entry();
 
-static volatile uint64_t limine_base_revision[] = LIMINE_BASE_REVISION(6);
+[[gnu::used, gnu::aligned(8), gnu::section(".limine")]] static volatile uint64_t limine_base_revision[] = LIMINE_BASE_REVISION(6);
 
-[[gnu::used, gnu::aligned(8)]] limine_bootloader_info_request boot_request = {
+[[gnu::used, gnu::aligned(8), gnu::section(".limine")]] static volatile limine_bootloader_info_request boot_request = {
         .id       = LIMINE_BOOTLOADER_INFO_REQUEST_ID,
         .revision = 0,
         .response = nullptr,
 };
 
-[[gnu::used, gnu::aligned(8)]] limine_memmap_request memory_request = {
+[[gnu::used, gnu::aligned(8), gnu::section(".limine")]] static volatile limine_memmap_request memory_request = {
     .id       = LIMINE_MEMMAP_REQUEST_ID,
     .revision = 0,
     .response = nullptr,
 };
 
-[[gnu::used, gnu::aligned(8)]] limine_entry_point_request entry_point_request = {
+[[gnu::used, gnu::aligned(8), gnu::section(".limine")]] static volatile limine_entry_point_request entry_point_request = {
     .id       = LIMINE_ENTRY_POINT_REQUEST_ID,
     .revision = 0,
     .response = nullptr,
     .entry    = _limine_entry,
 };
 
-[[gnu::used, gnu::aligned(8)]] limine_executable_address_request kernel_address_request = {
+[[gnu::used, gnu::aligned(8), gnu::section(".limine")]] static volatile limine_executable_address_request kernel_address_request = {
     .id       = LIMINE_EXECUTABLE_ADDRESS_REQUEST_ID,
     .revision = 0,
     .response = nullptr,
 };
 
-[[gnu::used, gnu::aligned(8)]] limine_hhdm_request hhdm_request = {
+[[gnu::used, gnu::aligned(8), gnu::section(".limine")]] static volatile limine_hhdm_request hhdm_request = {
     .id       = LIMINE_HHDM_REQUEST_ID,
     .revision = 0,
     .response = nullptr,
 };
 
-[[gnu::used, gnu::aligned(8)]] limine_paging_mode_request paging_request = {
+[[gnu::used, gnu::aligned(8), gnu::section(".limine")]] static volatile limine_paging_mode_request paging_request = {
     .id       = LIMINE_PAGING_MODE_REQUEST_ID,
     .revision = 0,
     .response = nullptr,
@@ -113,6 +113,42 @@ static volatile uint64_t limine_base_revision[] = LIMINE_BASE_REVISION(6);
     .mode = 0,
     #endif
 };
+
+[[gnu::used, gnu::aligned(8), gnu::section(".limine")]] static volatile limine_rsdp_request rsdp_request = {
+    .id       = LIMINE_RSDP_REQUEST_ID,
+    .revision = 0,
+    .response = nullptr,
+};
+
+[[gnu::used, gnu::aligned(8), gnu::section(".limine")]] static volatile limine_framebuffer_request fb_req = {
+    .id       = LIMINE_FRAMEBUFFER_REQUEST_ID,
+    .revision = 0,
+    .response = nullptr,
+};
+
+[[gnu::used, gnu::aligned(8), gnu::section(".limine")]] static volatile limine_module_request module_request = {
+    .id                    = LIMINE_MODULE_REQUEST_ID,
+    .revision              = 1,
+    .response              = nullptr,
+    .internal_module_count = 0,
+    .internal_modules      = nullptr,
+};
+
+[[gnu::used, gnu::aligned(8), gnu::section(".limine")]] static volatile limine_dtb_request dtb_request = {
+    .id       = LIMINE_DTB_REQUEST_ID,
+    .revision = 0,
+    .response = nullptr,
+};
+
+[[gnu::used, gnu::aligned(8), gnu::section(".limine")]] static volatile limine_riscv_bsp_hartid_request hartid_request = {
+    .id = LIMINE_RISCV_BSP_HARTID_REQUEST_ID,
+    .revision = 0,
+    .response = nullptr,
+};
+
+[[gnu::used, gnu::aligned(8), gnu::section(".limine.begin")]] static volatile uint64_t limine_start[] = LIMINE_REQUESTS_START_MARKER;
+
+[[gnu::used, gnu::aligned(8), gnu::section(".limine.end")]] static volatile uint64_t limine_end[] = LIMINE_REQUESTS_END_MARKER;
 
 extern void hcf();
 
@@ -146,14 +182,6 @@ extern phys_addr_t temp_alloc_base;
 extern phys_addr_t temp_alloc_size;
 extern phys_addr_t temp_alloc_reserved;
 extern long temp_alloc_entry_id;
-    
-
-
-__attribute__((used)) struct limine_framebuffer_request fb_req = {
-    .id       = LIMINE_FRAMEBUFFER_REQUEST_ID,
-    .revision = 0,
-    .response = nullptr,
-};
 
 static void init_fb()
 {
@@ -420,14 +448,6 @@ void construct_paging()
     init_pmm(kernel_ptable_top);
 }
 
-[[gnu::used, gnu::aligned(8)]] limine_module_request module_request = {
-    .id                    = LIMINE_MODULE_REQUEST_ID,
-    .revision              = 1,
-    .response              = nullptr,
-    .internal_module_count = 0,
-    .internal_modules      = nullptr,
-};
-
 void init_modules()
 {
     limine_module_response *resp = module_request.response;
@@ -607,12 +627,6 @@ void init_task1()
         panic("Failed to load task 1: %" PRId64, p.result);
 }
 
-[[gnu::used, gnu::aligned(8)]] limine_rsdp_request rsdp_request = {
-    .id       = LIMINE_RSDP_REQUEST_ID,
-    .revision = 0,
-    .response = nullptr,
-};
-
 
 void init_acpi()
 {
@@ -636,18 +650,6 @@ void init_acpi()
     init_acpi(addr);
 #endif
 }
-
-[[gnu::used, gnu::aligned(8)]] limine_dtb_request dtb_request = {
-    .id       = LIMINE_DTB_REQUEST_ID,
-    .revision = 0,
-    .response = nullptr,
-};
-
-[[gnu::used, gnu::aligned(8)]] limine_riscv_bsp_hartid_request hartid_request = {
-    .id = LIMINE_RISCV_BSP_HARTID_REQUEST_ID,
-    .revision = 0,
-    .response = nullptr,
-};
 
 void init_dtb()
 {
