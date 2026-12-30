@@ -169,12 +169,12 @@ void *memcpy(void *__restrict d, const void *__restrict s, size_t n)
     return k;
 }
 
-void *memchr(const void *ptr, int ch, size_t count)
+const void *memchr(const void *ptr, int ch, size_t count)
 {
     const unsigned char *p = (const unsigned char *)ptr;
     for (size_t i = 0; i < count; ++i) {
         if (p[i] == (unsigned char)ch)
-            return (void *)(p + i);
+            return p + i;
     }
     return nullptr;
 }
