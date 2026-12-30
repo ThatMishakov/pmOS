@@ -180,6 +180,12 @@ syscall_entry:
 
     jmp return_from_kernel
 
+    .type dummy_isr, @function
+    .globl dummy_isr
+dummy_isr:
+    iret
+
+    # TODO
     .type apic_spurious_isr, @function
     .globl apic_spurious_isr
 apic_spurious_isr:

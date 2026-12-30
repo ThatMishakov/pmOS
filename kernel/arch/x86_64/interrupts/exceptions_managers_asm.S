@@ -228,9 +228,9 @@ general_protection_fault_isr:
 
 
 
-    .type pagefault_isr, @function
-    .globl pagefault_isr
-pagefault_isr:
+    .type page_fault_isr, @function
+    .globl page_fault_isr
+page_fault_isr:
 
     # Jump to debugger upon pagefault in kernel
     cmpw $0x08, 16(%rsp)

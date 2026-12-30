@@ -60,10 +60,10 @@ extern "C" void return_to_userspace_mask_interrupts(void) NORETURN;
 
 extern void (*return_table[6])(void);
 
-extern "C" void lvt0_int_isr();
-extern "C" void lvt1_int_isr();
+extern "C" void apic_lvt0_isr();
+extern "C" void apic_lvt1_isr();
 extern "C" void apic_timer_isr();
-extern "C" void apic_spurious_isr();
+extern "C" void dummy_isr();
 extern "C" void apic_dummy_isr();
 
 extern "C" void dummy_isr();

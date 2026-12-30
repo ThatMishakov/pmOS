@@ -110,7 +110,7 @@ extern "C" void general_protection_fault_isr();
 extern "C" void general_protection_fault_manager(NestedIntContext *kernel_ctx, ulong err);
 
 constexpr int pagefault_num = 0xE;
-extern "C" void pagefault_isr();
+extern "C" void page_fault_isr();
 extern "C" void pagefault_manager(NestedIntContext *kernel_ctx, ulong err);
 
 constexpr int simd_fp_exception_num = 0x13;

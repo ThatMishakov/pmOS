@@ -176,9 +176,9 @@ apic_timer_isr:
 
 
 
-    .type lvt0_int_isr, @function
-    .globl lvt0_int_isr
-lvt0_int_isr:
+    .type apic_lvt0_isr, @function
+    .globl apic_lvt0_isr
+apic_lvt0_isr:
     
     # Kernel is not preemptive
     swapgs
@@ -194,9 +194,9 @@ lvt0_int_isr:
 
 
 
-    .type lvt1_int_isr, @function
-    .globl lvt1_int_isr
-lvt1_int_isr:
+    .type apic_lvt1_isr, @function
+    .globl apic_lvt1_isr
+apic_lvt1_isr:
     
     # Kernel is not preemptive
     swapgs
