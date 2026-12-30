@@ -52,6 +52,7 @@
 
 #if defined(__x86_64__) || defined(__i386__)
     #include <interrupts/gdt.hh>
+    #include <interrupts/tss.hh>
 #elif defined(__riscv)
     #include <cpus/floating_point.hh>
 #elif defined(__m68k__)
@@ -103,11 +104,7 @@ struct CPU_Info {
     Kernel_Stack_Pointer machine_check_stack;
     Kernel_Stack_Pointer double_fault_stack;
 
-    #ifdef __i386__
-    ia32::interrupts::GDT cpu_gdt;
-    #else
-    GDT cpu_gdt;
-    #endif
+    x86::interrupts::GDT cpu_gdt;
 
     u64 system_timer_val = 0;
     u32 timer_val        = 0;
@@ -118,7 +115,7 @@ struct CPU_Info {
     bool io_bitmap_active = false;
 #endif
 #ifdef __i386__
-    ia32::interrupts::TSS double_fault_tss;
+    x86::interrupts::TSS32 double_fault_tss;
     // TSS double_fault_tss;
     // TODO...
 #endif

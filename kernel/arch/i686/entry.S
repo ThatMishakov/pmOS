@@ -25,7 +25,7 @@ ret_from_interrupt:
     pushl 32(%eax) # eip
 
     # Switch to user gs
-    movw $0x2B, %cx
+    movw $0x63, %cx
     movw %cx, %gs
 
     # Restore registers
@@ -54,7 +54,7 @@ return_to_userspace_mask_interrupts:
     pushl 32(%eax) # eip
 
     # Switch to user gs
-    movw $0x2B, %cx
+    movw $0x63, %cx
     movw %cx, %gs
 
     # Restore registers
@@ -292,7 +292,7 @@ apic_lvt1_isr:
     .globl ret_from_syscall
 ret_from_syscall: # Best function naming conventions in the world...
     # Load user %gs
-    movw $0x28, %cx
+    movw $0x63, %cx
     movw %cx, %gs
 
     # Restore registers

@@ -66,7 +66,7 @@ void setup_tss(CPU_Info *c)
     c->tss_virt = mapping;
 }
 
-namespace kernel::x86::gdt
+namespace kernel::x86::interrupts
 {
     void io_bitmap_enable();
     void io_bitmap_disable();
@@ -104,7 +104,7 @@ void apply_io_bitmap(phys_addr_t bitmap_phys, u64 page_table_id, bool invlpg)
     auto c = get_cpu_struct();
 
     if (bitmap_phys == -1ULL && c->io_bitmap_active) {
-        gdt::io_bitmap_disable();
+        interrupts::io_bitmap_disable();
         c->io_bitmap_active = false;
         return;
     }
@@ -116,7 +116,7 @@ void apply_io_bitmap(phys_addr_t bitmap_phys, u64 page_table_id, bool invlpg)
         }
 
         if (!c->io_bitmap_active) {
-            gdt::io_bitmap_enable();
+            interrupts::io_bitmap_enable();
             c->io_bitmap_active = true;
         }
     }

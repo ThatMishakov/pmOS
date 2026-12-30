@@ -78,7 +78,7 @@ struct X86_64Regs {                         // 208 bytes
     inline u64 &stack_pointer() { return rsp; }
     inline u64 stack_pointer() const { return rsp; };
 
-    inline bool is_32bit() const { return cs == R3_LEGACY_CODE_SEGMENT; }
+    inline bool is_32bit() const { return cs == kernel::x86::interrupts::R3_LEGACY_CODE_SEGMENT; }
 
     inline u64 &thread_pointer() {
         if (is_32bit())

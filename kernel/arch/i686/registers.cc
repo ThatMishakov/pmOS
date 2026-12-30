@@ -108,11 +108,11 @@ void TaskDescriptor::arch_set_system(PrivilegeLevel level)
 {
     switch (level) {
     case PrivilegeLevel::Kernel:
-        regs.cs         = KERNEL_THREAD_CODE_SEGMENT;
+        regs.cs         = x86::interrupts::KERNEL_THREAD_CODE_SEGMENT;
         regs.entry_type = 4;
         break;
     case PrivilegeLevel::User:
-        regs.cs = R3_CODE_SEGMENT;
+        regs.cs = x86::interrupts::R3_LEGACY_CODE_SEGMENT;
         break;
     }
 }

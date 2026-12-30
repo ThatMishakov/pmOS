@@ -1,9 +1,9 @@
-#include "gdt.hh"
+#include <interrupts/gdt.hh>
 #include <processes/tasks.hh>
 #include <sched/sched.hh>
 
 using namespace kernel;
-using namespace kernel::ia32::interrupts;
+using namespace kernel::x86::interrupts;
 
 void save_segments(proc::TaskDescriptor *task)
 {
@@ -18,5 +18,5 @@ void restore_segments(proc::TaskDescriptor *task)
     cpu->cpu_gdt.user_gs = base_to_user_data_segment(task->regs.gs);
     cpu->cpu_gdt.user_fs = base_to_user_data_segment(task->regs.fs);
 
-    asm ("movw %w0, %%fs" : : "rm"(0x33));
+    asm ("movw %w0, %%fs" : : "rm"(USER_FS_SEGMENT));
 }

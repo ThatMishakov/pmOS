@@ -62,7 +62,7 @@ void TaskDescriptor::after_task_switch() {
 
 bool TaskDescriptor::is_kernel_task() const
 {
-    return regs.get_cs() == R0_CODE_SEGMENT;
+    return regs.get_cs() == x86::interrupts::R0_CODE_SEGMENT;
 }
 
 kresult_t TaskDescriptor::inherit_registers_from_current()

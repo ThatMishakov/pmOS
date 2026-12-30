@@ -1,6 +1,6 @@
 #include "idt.hh"
 
-#include "gdt.hh"
+#include <interrupts/gdt.hh>
 
 #include <interrupts/programmable_ints_functs.hh>
 
@@ -12,7 +12,7 @@ constexpr u64 task_gate(u16 selector) { return 0x0000'8500'0000'0000 | (u64(sele
 constexpr u64 interrupt_gate(u32 function, u16 cpl)
 {
     return 0x0000'8e00'0000'0000 | ((u64)function & 0xffff) | (u64(cpl) << 45) |
-           (u64(function & 0xffff0000) << 32) | (R0_CODE_SEGMENT << 16);
+           (u64(function & 0xffff0000) << 32) | (x86::interrupts::R0_CODE_SEGMENT << 16);
 }
 
 constexpr unsigned DIVIDE_INT                      = 0;

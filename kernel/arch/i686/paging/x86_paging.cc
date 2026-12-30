@@ -27,7 +27,13 @@ u32 idle_cr3 = 0;
 namespace kernel::ia32::paging
 {
 
-void IA32_Page_Table::apply() { setCR3(cr3); }
+void IA32_Page_Table::apply()
+{
+    auto pt = static_cast<kernel::paging::Page_Table *>(this);
+
+    x86::cpus::apply_io_bitmap(bitmap_pages_phys, pt->id);
+    setCR3(cr3);
+}
 
 bool use_pae    = false;
 bool support_nx = false;

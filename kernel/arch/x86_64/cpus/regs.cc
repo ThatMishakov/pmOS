@@ -144,14 +144,14 @@ ReturnStr<bool> syscalls::syscall_args_checked(TaskDescriptor *task, int arg, in
     return Success(true);
 }
 
-bool TaskDescriptor::is_32bit() const { return regs.cs == R3_LEGACY_CODE_SEGMENT; }
+bool TaskDescriptor::is_32bit() const { return regs.cs == x86::interrupts::R3_LEGACY_CODE_SEGMENT; }
 
 kresult_t TaskDescriptor::set_32bit()
 {
     assert(!page_table);
     assert(status == TaskStatus::TASK_UNINIT);
 
-    regs.cs = R3_LEGACY_CODE_SEGMENT;
+    regs.cs = x86::interrupts::R3_LEGACY_CODE_SEGMENT;
 
     return 0;
 }
@@ -163,16 +163,16 @@ void TaskDescriptor::arch_set_system(PrivilegeLevel level)
     switch (level) {
     case PrivilegeLevel::Kernel:
         if (use_fred) {
-            regs.cs         = R0_CODE_SEGMENT;
+            regs.cs         = x86::interrupts::R0_CODE_SEGMENT;
             regs.entry_type = 1;
         } else {
-            regs.cs = KERNEL_THREAD_CODE_SEGMENT;
+            regs.cs = x86::interrupts::KERNEL_THREAD_CODE_SEGMENT;
         }
-        regs.ss = R0_DATA_SEGMENT;
+        regs.ss = x86::interrupts::R0_DATA_SEGMENT;
         break;
     case PrivilegeLevel::User:
-        regs.cs = R3_CODE_SEGMENT;
-        regs.ss = R3_DATA_SEGMENT;
+        regs.cs = x86::interrupts::R3_CODE_SEGMENT;
+        regs.ss = x86::interrupts::R3_DATA_SEGMENT;
         break;
     }
 }

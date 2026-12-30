@@ -30,49 +30,11 @@
 #include <sched/sched.hh>
 #include <syscall.hh>
 #include <x86_asm.hh>
+#include <interrupts/tss.hh>
 
 using namespace kernel;
 using namespace kernel::sched;
 using namespace kernel::x86;
-
-bool setup_stacks(sched::CPU_Info *c)
-{
-    assert(c);
-
-    TSS *tss = (TSS *)c->tss_virt;
-    *tss = {};
-
-    c->cpu_gdt.tss_descriptor = System_Segment_Descriptor((u64)tss, PAGE_SIZE - 1, 0x89, 0x02);
-
-    c->kernel_stack_top = c->kernel_stack.get_stack_top();
-
-    c->cpu_gdt.tss_descriptor.tss()->ist7 = (u64)c->double_fault_stack.get_stack_top();
-    c->cpu_gdt.tss_descriptor.tss()->ist6 = (u64)c->nmi_stack.get_stack_top();
-    c->cpu_gdt.tss_descriptor.tss()->ist5 = (u64)c->machine_check_stack.get_stack_top();
-    c->cpu_gdt.tss_descriptor.tss()->ist2 = (u64)c->debug_stack.get_stack_top();
-    c->cpu_gdt.tss_descriptor.tss()->ist1 = (u64)c->kernel_stack.get_stack_top();
-    c->cpu_gdt.tss_descriptor.tss()->rsp0 = (u64)c->kernel_stack.get_stack_top();
-
-    return true;
-}
-
-namespace kernel::x86::gdt {
-
-void io_bitmap_enable()
-{
-    auto c = sched::get_cpu_struct();
-    c->cpu_gdt.tss_descriptor = System_Segment_Descriptor((u64)c->tss_virt, PAGE_SIZE*3 - 1, 0x89, 0x02);
-    loadTSS(TSS_SEGMENT);
-}
-
-void io_bitmap_disable()
-{
-    auto c = sched::get_cpu_struct();
-    c->cpu_gdt.tss_descriptor = System_Segment_Descriptor((u64)c->tss_virt, PAGE_SIZE - 1, 0x89, 0x02);
-    loadTSS(TSS_SEGMENT);
-}
-
-}
 
 #include "syscall.hh"
 #include <x86_asm.hh>
@@ -87,7 +49,7 @@ namespace kernel::x86 {
 
 void program_syscall()
 {
-    write_msr(IA32_STAR, ((u64)(R0_CODE_SEGMENT) << 32) | ((u64)(R3_LEGACY_CODE_SEGMENT) << 48));
+    write_msr(IA32_STAR, ((u64)(x86::interrupts::R0_CODE_SEGMENT) << 32) | ((u64)(x86::interrupts::R3_LEGACY_CODE_SEGMENT) << 48));
     // STAR (segments for user and kernel code)
     write_msr(IA32_LSTAR, (u64)&syscall_entry); // LSTAR (64 bit entry point)
     write_msr(IA32_FMASK, (u32)~0x0);                     // SFMASK (mask for %rflags)

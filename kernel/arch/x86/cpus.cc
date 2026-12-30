@@ -8,15 +8,22 @@
 #include <time/timers.hh>
 #include <time/x86_timers.hh>
 #include <x86_asm.hh>
+#include <interrupts/tss.hh>
+#include <interrupts/interrupts.hh>
+#include <paging/x86_paging.hh>
 
 using namespace kernel;
 using namespace kernel::sched;
 using namespace kernel::paging;
+using namespace kernel::x86::paging;
 using namespace kernel::x86::interrupts::lapic;
 using namespace kernel::log;
+using namespace kernel::x86::interrupts;
 
 extern int kernel_pt_generation;
 extern int kernel_pt_active_cpus_count[2];
+
+extern "C" void double_fault_isr();
 
 void arch_specific_park_pre_offline()
 {
@@ -159,4 +166,52 @@ bool kernel::paging::arch_tlb_dont_ipi()
 {
     // TODO: AMD broadcast invalidation...
     return false;
+}
+
+bool setup_stacks(sched::CPU_Info *c)
+{
+    assert(c);
+
+    if (kernel::x86::long_mode) {
+        auto tss = (TSS64 *)c->tss_virt;
+        *tss = {};
+
+        c->cpu_gdt.set_tss(tss, PAGE_SIZE - 1);
+
+        c->kernel_stack_top = c->kernel_stack.get_stack_top();
+
+        tss->ist7 = (u64)c->double_fault_stack.get_stack_top();
+        tss->ist6 = (u64)c->nmi_stack.get_stack_top();
+        tss->ist5 = (u64)c->machine_check_stack.get_stack_top();
+        tss->ist2 = (u64)c->debug_stack.get_stack_top();
+        tss->ist1 = (u64)c->kernel_stack.get_stack_top();
+        tss->rsp0 = (u64)c->kernel_stack.get_stack_top();
+
+        return true;
+    } else {
+        #ifdef __i386__
+        if (!c->kernel_stack)
+            return false;
+
+        auto tss = (TSS32 *)c->tss_virt;
+        *tss = {};
+
+        c->kernel_stack_top = c->kernel_stack.get_stack_top();
+        tss->esp0         = (u32)c->kernel_stack_top;
+
+        c->cpu_gdt.set_tss(tss, PAGE_SIZE - 1);
+
+
+        if (!c->double_fault_stack)
+            return false;
+
+        c->double_fault_tss.esp = (u32)c->double_fault_stack.get_stack_top();
+        c->double_fault_tss.eip = (u32)double_fault_isr;
+        c->double_fault_tss.cr3 = idle_cr3;
+
+        c->cpu_gdt.double_fault_tss = tss_to_base(&c->double_fault_tss, sizeof(TSS32) - 1);
+
+        #endif
+        return true;
+    }
 }

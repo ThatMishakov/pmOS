@@ -1,4 +1,4 @@
-#include "gdt.hh"
+#include <interrupts/gdt.hh>
 #include <inttypes.h>
 
 #include <kern_logger/kern_logger.hh>
@@ -9,7 +9,7 @@
 #include <x86_asm.hh>
 
 using namespace kernel::log;
-using namespace kernel::ia32::interrupts;
+using namespace kernel::x86::interrupts;
 using namespace kernel::paging;
 using namespace kernel::ia32::paging;
 using namespace kernel::x86::sse;
@@ -20,9 +20,9 @@ extern "C" void double_fault_handler()
 {
     serial_logger.printf("Double fault!!!\n");
     auto tss_selector = str();
-    TSS *tss          = getTSS(tss_selector);
+    TSS32 *tss          = (TSS32 *)getTSS(tss_selector);
     assert(tss);
-    TSS *faulting_tss = getTSS(tss->link);
+    TSS32 *faulting_tss = (TSS32 *)getTSS(tss->link);
     assert(faulting_tss);
 
     serial_logger.printf("Faulting TSS: %u\n", tss->link);

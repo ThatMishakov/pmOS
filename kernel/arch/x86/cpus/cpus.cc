@@ -37,7 +37,6 @@ using namespace kernel::paging;
 using namespace kernel::pmm;
 
 #ifdef __i386__
-using namespace kernel::ia32::interrupts;
 using namespace kernel::ia32::paging;
 #else
 using namespace kernel::x86_64::paging;
@@ -191,12 +190,9 @@ void init_per_cpu(u64 lapic_id)
     if (!c)
         panic("Couldn't allocate memory for CPU_Info\n");
 
-    #ifdef __i386__
-    kernel::ia32::interrupts::gdt_set_cpulocal(c);
     loadGDT(&c->cpu_gdt);
-    #else
-    loadGDT(&c->cpu_gdt);
-    write_msr(0xC0000101, (u64)c);
+    gdt_set_cpulocal(c);
+    #ifdef __x86_64__
     maybe_enable_fred();
     #endif
 
@@ -254,12 +250,9 @@ extern "C" void smp_main(CPU_Info *c)
 {
     serial_logger.printf("Entered CPU %i\n", c->cpu_id);
 
-    #ifdef __i386__
-    kernel::ia32::interrupts::gdt_set_cpulocal(c);
     loadGDT(&c->cpu_gdt);
-    #else
-    loadGDT(&c->cpu_gdt);
-    write_msr(0xC0000101, (u64)c);
+    gdt_set_cpulocal(c);
+    #ifdef __x86_64__
     maybe_enable_fred();
     #endif
 
@@ -291,14 +284,10 @@ extern "C" void acpi_main()
     auto c = cpus[0];
     init_PIC();
 
-    #ifdef __i386__
-    kernel::ia32::interrupts::gdt_set_cpulocal(c);
     loadGDT(&c->cpu_gdt);
+    gdt_set_cpulocal(c);
     unbusyTSS(&c->cpu_gdt);
-    #else
-    loadGDT(&c->cpu_gdt);
-    write_msr(0xC0000101, (u64)c);
-    c->cpu_gdt.tss_descriptor.access = 0x89;
+    #ifdef __x86_64__
     maybe_enable_fred();
     #endif
 
@@ -652,3 +641,14 @@ extern "C" void x86_syscall_handler()
 
 void dma_flush(void *, size_t)
 {}
+
+namespace kernel::x86
+{
+
+#ifdef __x86_64__
+bool long_mode = true;
+#else
+bool long_mode = false;
+#endif
+
+}

@@ -67,3 +67,9 @@ extern "C" void apic_spurious_isr();
 extern "C" void apic_dummy_isr();
 
 extern "C" void dummy_isr();
+
+namespace kernel::x86 {
+
+extern bool long_mode;
+
+}
